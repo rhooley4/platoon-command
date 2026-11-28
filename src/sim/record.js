@@ -79,7 +79,9 @@ function values(e, own) {
 // A recorder for the coming turn. Create it BEFORE startTurn (it subscribes to the turn's events, including those
 // applyOrders emits), call begin(S) once the turn has started, tick(S) after every tickTurn(S), finish(S) at the end.
 export function recorder(S, sides = SIDES) {
-  const rec = { sides, t0: S.clock, turn: S.turn, holders: { ...(S.holders || {}) }, ticks: 0, evs: [], shooter: new Map(), smokes: [], seenSmoke: new Set(), per: {} };
+  // events already emitted while planning (e.g. the AI's radio intent lines from aiOrders) belong to this turn too:
+  // resolveTurn returns them with the turn's events, so the replay starts with them
+  const rec = { sides, t0: S.clock, turn: S.turn, holders: { ...(S.holders || {}) }, ticks: 0, evs: [...S.events], shooter: new Map(), smokes: [], seenSmoke: new Set(), per: {} };
   rec.off = on(S, ev => {
     rec.evs.push(ev);
     if (ev.type === 'shot') { const el = elById(S, ev.id); rec.shooter.set(ev, el ? Math.max(0, el.soldiers.findIndex(s => s.x === ev.x && s.y === ev.y)) : 0); }

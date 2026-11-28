@@ -131,9 +131,7 @@ export function extractOrders(S, side) {
   const support = S.missions.filter(m => m.side === side && m.t0 === S.clock && !m.done).map(m => ({ key: m.key, ...m.req }));
   return { v: 1, side, turn: S.turn, elements, support };
 }
-// the other side's orders when the computer plays it: the defenders hold and fight by their built-in rules
-// (open fire inside ambush range or when shot at, break and fall back, withdraw; see combat.js)
-export const aiOrders = (S, side) => ({ v: 1, side, turn: S.turn, elements: {}, support: [] });
+// the computer side's orders: aiOrders in ai.js (built from what that side can see, in this same format)
 
 const num = v => typeof v === 'number' && Number.isFinite(v);
 const inMap = q => num(q.x) && num(q.y) && q.x >= 0 && q.y >= 0 && q.x <= M && q.y <= M;

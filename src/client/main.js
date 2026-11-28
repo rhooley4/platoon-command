@@ -11,7 +11,8 @@ import {
   step, spot, astar, los, coverFrom, sees, blocked, cell, beginExec, checkEnd, nextTurn, advance, wound, incoming,
   legOf, setOrder, setDetail, suppressEnemy, rateFor, autoSmoke, gunReady, gunArc, javelinCheck, buildings, buildingAt,
   startTurnRecorded, resolveTurnRecorded, replayBytes, decodeReplay, sampleReplay,
-  occupants, addPoint, doorOf, face, visPoly, cpIncome, objHolder, revealed, planSupport, cancelSupport, heBurst, usable, CALIBER
+  occupants, addPoint, doorOf, face, visPoly, cpIncome, objHolder, revealed, planSupport, cancelSupport, heBurst, usable, CALIBER,
+  applyOrders, setDifficulty, aiLevel, AI_LEVELS
 } from '../sim/index.js';
 import { app, V, cam, T, E, $ } from './app.js';
 import { resize, fit, clampCam, paintTerrain, paintFog, clearExplored, effect, draw, toS, toW, layoutMarkers, enemyMark, turnReach, legsOf } from './render.js';
@@ -44,7 +45,21 @@ function show(S) {
   fit(); cam.x = 210; cam.y = 860 + 90 / cam.s; app.fogDirty = true; ui();
 }
 // a new game; it continues the current RNG stream (so window.__pc.seed(n) then reset() is reproducible)
-const reset = () => show(newGame({ rng: app.S ? app.S.rng : (Math.random() * 4294967296) >>> 0 }));
+// (the enemy plays at the difficulty picked on the help card)
+const reset = () => { const S = newGame({ rng: app.S ? app.S.rng : (Math.random() * 4294967296) >>> 0 }); setDifficulty(S, 'red', app.difficulty); show(S); };
+// the help card's Easy / Normal / Hard: applies to the game in progress and to new games
+const DIFF_NOTE = {
+  easy: 'Easy: the enemy mostly holds its positions and is slow to react.',
+  normal: 'Normal: the enemy shifts positions, supports its neighbours and counterattacks.',
+  hard: 'Hard: the enemy reacts at once, uses every contact precisely and always counterattacks.'
+};
+function pickDifficulty(d) {
+  if (!AI_LEVELS[d]) return;
+  app.difficulty = d; setDifficulty(app.S, 'red', d);
+  for (const b of document.querySelectorAll('#diff [data-d]')) { b.classList.toggle('on', b.dataset.d === d); b.setAttribute('aria-pressed', String(b.dataset.d === d)); }
+  $('diffNote').textContent = DIFF_NOTE[d];
+}
+$('diff').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (b) pickDifficulty(b.dataset.d); });
 
 function endTurn() {
   const S = app.S; if (S.phase !== 'plan') return;
@@ -130,5 +145,9 @@ window.__pc = {
   onReplayEvent, decodeReplay, sampleReplay,
   sideView: side => viewFor(S(), side || 'blue'),
   // sound (src/client/audio.js): subscribe to the shown game's events; audio state, play an event, tick, mute
-  onEmit: f => on(S(), f), ...audioHooks
+  onEmit: f => on(S(), f), ...audioHooks,
+  // the computer opponent (issue #6): its order set for this turn, applied as at END TURN; its difficulty
+  aiOrders: () => aiOrders(S(), 'red'),
+  aiPlan: () => { const o = JSON.parse(JSON.stringify(aiOrders(S(), 'red'))); applyOrders(S(), 'red', o); return o; },
+  difficulty: d => { if (d) pickDifficulty(d); return aiLevel(S(), 'red'); }
 };

@@ -32,7 +32,8 @@ multiplayer server). Everything takes the game state `S` as its first argument. 
 | `sight.js` | Smoke, visibility polygons, `los`, `sees`, spotting (`spot`) |
 | `combat.js` | Firing, hits, suppression, morale, movement, garrisons, smoke, grenades, Javelins, `step` |
 | `support.js` | Command points, objectives, support missions |
-| `orders.js` | Planning helpers, the order format (`extractOrders`, `applyOrders` with validation), `aiOrders` |
+| `orders.js` | Planning helpers, the order format (`extractOrders`, `applyOrders` with validation) |
+| `ai.js` | The computer opponent: `aiOrders(S, side)` (order sets from that side's view only), `DEFENCE` positions, difficulty (`AI_LEVELS`, `setDifficulty`) |
 | `turn.js` | The turn resolver (`resolveTurn`; `startTurn`/`tickTurn`/`finishTurn`), win/loss, `advance` |
 | `view.js` | Per-side views (`viewFor`, `filterEvents`): what one side may see |
 | `record.js` | Turn replays: per-side recording (`resolveTurnRecorded`, `startTurnRecorded`), the compact format, `decodeReplay`, `sampleReplay` |

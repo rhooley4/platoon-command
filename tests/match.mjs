@@ -7,7 +7,9 @@
 // opts.reloadAt: after that many turns, serialize the whole game state and continue from the parsed copy.
 // The match's final state hash (seed 42, 6 turns), in Node and in the browser. If a deliberate gameplay change moves
 // it, update it here and say so in the PR.
-export const MATCH_HASH = '03c28fdda40c7e';
+// Enemy AI (issue #6): the enemy now plans too; in this match E1, hurt and under 1st Squad's fire, pulls back into the
+// village under smoke on turn 5, E3 moves into the north houses and the MG team suppresses 3rd Squad on turn 6.
+export const MATCH_HASH = '1f8a97ea0a8997';
 
 export function runMatch(api, opts = {}) {
   const { seed = 42, turns = 6, planOnClone = true, viaJSON = true, reloadAt = 0 } = opts;

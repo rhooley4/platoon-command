@@ -103,6 +103,10 @@ button:disabled{opacity:.45;cursor:default}
 .key span{display:flex;align-items:center;gap:6px}
 .sw{width:14px;height:14px;border-radius:3px;display:inline-block}
 .card .row button{flex:1}
+.diff{display:flex;align-items:center;gap:10px;margin:12px 0 4px}
+.diff span{font:600 16px 'Barlow Condensed',sans-serif;color:var(--acc)}
+.diff .seg{flex:1;grid-template-columns:repeat(3,1fr)}
+.diff-note{margin:4px 0 12px;font-size:13px}
 .stats{display:grid;grid-template-columns:auto auto;gap:4px 16px;margin:12px 0 16px;font-size:15px}
 .stats span:nth-child(even){text-align:right;font-weight:600}
 /* turn replay (issue #8): the Replay button under the top bar (right), and the replay bar in place of the tray */

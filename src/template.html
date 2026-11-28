@@ -80,12 +80,15 @@
       <li><b>End turn.</b> 60 seconds play out. Afterwards <b>Replay</b> (top right) plays it back as your platoon saw it: pause, scrub, change speed, or tap a line in its Log to jump there. The bar under each marker is stress: green calm, yellow worried, orange suppressed, red pinned.</li>
     </ol>
     <p>Combat is lethal. Open ground gets people killed; woods, walls and lying still save them. Squads under heavy fire become <b>suppressed</b>, then <b>pinned</b> (they stop moving). Losses and pinning wear down morale until a squad <b>breaks</b> and falls back. You lose when every squad and the HQ are destroyed or broken.</p>
+    <p>The enemy fights back with a plan: when it is flanked or kept under fire it shifts to other positions, often under smoke; its elements cover each other with fire; and it counterattacks a squad that breaks or is pinned near the village. Pick how sharp it is below.</p>
     <div class="key">
       <span><i class="sw" style="background:#0e120e"></i>Never seen</span>
       <span><i class="sw" style="background:#6b6a5a"></i>Seen before</span>
       <span><i class="sw" style="background:#d6cfae"></i>In view now</span>
     </div>
     <div class="snd-set"><label for="sndVol">Sound volume</label><input type="range" id="sndVol" min="0" max="100" step="5" value="80"><button id="sndVoice" aria-pressed="false">Radio voice: off</button></div>
+    <div class="diff"><span id="diffLbl">Enemy</span><div class="seg" id="diff" role="group" aria-labelledby="diffLbl"><button data-d="easy">Easy</button><button data-d="normal" class="on">Normal</button><button data-d="hard">Hard</button></div></div>
+    <p class="hint diff-note" id="diffNote">Normal: the enemy shifts positions, supports its neighbours and counterattacks.</p>
     <div class="row"><button id="restart">Restart</button><button class="go" id="start">START</button></div>
   </div>
 </div>
