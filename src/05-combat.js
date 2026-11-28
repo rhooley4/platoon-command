@@ -35,12 +35,22 @@ function incoming(el, amt) {
 function addTracer(a, b, col) { if (tracers.length < 80) tracers.push({ x1: a.x, y1: a.y, x2: b.x + (rand() - .5) * 10, y2: b.y + (rand() - .5) * 10, t: performance.now(), col }); }
 
 function inSector(el, f) { if (!el.sector) return true; let d = Math.atan2(f.y - el.y, f.x - el.x) - el.sector.a; d = Math.atan2(Math.sin(d), Math.cos(d)); return Math.abs(d) <= el.sector.w / 2; }
+// ---- machine guns (weapons squad): setup time and a fixed arc ----
+const hasGuns = el => el.soldiers.some(s => s.w === 'M240');
+const gunArc = el => el.sector || { a: el.gunH, w: MG.arc };
+const angOff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+const inArc = (el, p) => angOff(Math.atan2(p.y - el.y, p.x - el.x), gunArc(el).a) <= gunArc(el).w / 2;
+// guns are up once the squad has stood still for MG.setup seconds and no re-lay is under way; never while moving
+const gunReady = el => !moving(el) && !el.retreat && el.stillT >= MG.setup && clock - (el.relayT ?? -99) >= MG.setup;
+const settingUp = el => hasGuns(el) && !el.dead && !el.broken && !el.retreat && !el.path.length && !gunReady(el);
+// lay the guns onto a new direction: they need a fresh setup before they fire
+function relayGuns(el, a) { el.gunH = a; if (el.sector) el.sector = { a, w: el.sector.w }; el.relayT = clock; }
 const teamAmmo = t => { const a = alive(t); const tot = a.reduce((n, s) => n + LOAD[s.w], 0); return tot ? a.reduce((n, s) => n + Math.max(0, s.ammo), 0) / tot : 0; };
-function pickTarget(el) {
+function pickTarget(el, only) {
   const foes = el.side === 'blue' ? enemies : teams;
   let best = null, bd = 1e9;
   for (const f of foes) {
-    if (f.dead) continue;
+    if (f.dead || (only && !only(f))) continue;
     const ok = el.side === 'blue' ? f.seen && inSector(el, f) && los(el, f, coverAt(f.x, f.y) === 'woods' ? 10 : 14) : sees(el, f);
     const d = dist(el, f); if (ok && d < bd) { bd = d; best = f; }
   }
@@ -73,11 +83,18 @@ function fireStep(el, dt) {
     else if (el.roe === 'hold' && dist(el, tgt) > 100) tgt = null;
   }
   if (!tgt && !area) return;
-  const aim = area || tgt, am = el.side === 'blue' ? teamAmmo(el) : 1;
-  el.rateNow = rateFor(el, dist(el, aim), 'M4', am);
+  const am = el.side === 'blue' ? teamAmmo(el) : 1;
+  el.rateNow = rateFor(el, dist(el, area || tgt), 'M4', am);
+  let gunTgt; // a machine gun whose squad's target is outside its arc looks for another target inside it
   for (const s of el.soldiers) {
     if (s.st === 'k') continue;
-    const d = dist(s, aim), RT = RATE[rateFor(el, d, s.w, am)];
+    let tgt1 = tgt;
+    if (s.w === 'M240') {
+      if (!gunReady(el)) continue;
+      if (area) { if (!inArc(el, area)) continue; }
+      else if (!inArc(el, tgt)) { if (gunTgt === undefined) gunTgt = pickTarget(el, f => inArc(el, f)); if (!gunTgt) continue; tgt1 = gunTgt; }
+    }
+    const aim = area || tgt1, d = dist(s, aim), RT = RATE[rateFor(el, d, s.w, am)];
     s.cd -= dt * (el.sup > 75 ? 0.5 : 1) * RT.r * (s.st === 'w' ? 0.5 : 1);
     if (s.cd > 0) continue;
     if (s.ammo <= 0) { s.cd = 1; continue; }
@@ -88,10 +105,10 @@ function fireStep(el, dt) {
     if (area) {
       for (const e of enemies) if (!e.dead && dist(e, area) < 35) { incoming(e, w.s * 0.8 * RT.s); const ts = alive(e); const v = ts[rand() * ts.length | 0]; if (rand() < hitChance(el, s, e, v, d) * 0.25 * RT.h) wound(e, v); }
     } else {
-      incoming(tgt, w.s * RT.s);
-      const ts = alive(tgt); if (!ts.length) continue;
+      incoming(tgt1, w.s * RT.s);
+      const ts = alive(tgt1); if (!ts.length) continue;
       const v = ts[rand() * ts.length | 0];
-      if (rand() < hitChance(el, s, tgt, v, d) * RT.h) wound(tgt, v);
+      if (rand() < hitChance(el, s, tgt1, v, d) * RT.h) wound(tgt1, v);
     }
   }
   if (el.side === 'blue') {
@@ -138,6 +155,7 @@ function moveStep(el, dt) {
   if (el.retreat && !el.path.length) { el.retreat = false; el.sup = 0; el.mor = Math.min(100, el.mor + 25); log(`${el.name} reached the rally point`, 'blue'); }
   if (el.mode === 'suppress' && el.supp) el.h = Math.atan2(el.supp.y - el.y, el.supp.x - el.x);
   el.stillT = was ? 0 : el.stillT + dt;
+  if (was) el.gunH = el.h; // guns come down facing the way the squad was moving
   const k = Math.min(1, dt * 0.9);
   const solid = (x, y) => { const c = cell(x, y); return c === 2 || c === 4; };
   el.soldiers.forEach((s, i) => {
@@ -183,25 +201,63 @@ function grenadeStep(t) {
   nades.push({ x: v.x + Math.cos(a) * off, y: v.y + Math.sin(a) * off, t0: clock + NADE.fuse, by: t });
   log(`${t.name}: frag out!`, 'blue');
 }
-function burst(n) {
-  blasts.push({ x: n.x, y: n.y, t: performance.now() });
+// A burst at n: chance R.p to wound or kill at the centre, falling to R.p * R.edge at R.radius, ignoring cover;
+// suppression R.sup on every element with a soldier within R.supR (default: the casualty radius).
+function burst(n, R = NADE) {
+  blasts.push({ x: n.x, y: n.y, t: performance.now(), r: R.supR ? R.radius * 1.6 : R.radius });
   for (const el of [...enemies, ...teams]) {
     if (el.dead) continue; let near = false;
     for (const s of el.soldiers) {
       if (s.st === 'k') continue; const d = Math.hypot(s.x - n.x, s.y - n.y);
-      if (d > NADE.radius) continue; near = true;
-      if (rand() < NADE.p * (1 - d / NADE.radius)) wound(el, s);
+      if (d <= (R.supR || R.radius)) near = true;
+      if (d > R.radius) continue;
+      if (rand() < R.p * (1 - (1 - (R.edge || 0)) * d / R.radius)) wound(el, s);
       if (el.dead) break;
     }
-    if (near && !el.dead) incoming(el, NADE.sup);
+    if (near && !el.dead) incoming(el, R.sup);
   }
+}
+// ---- Javelin teams (weapons squad) ----
+// range check from a launcher to a point: 'min' inside 65 m, 'max' beyond 2,000 m, else 'ok'
+const javelinCheck = (a, b) => { const d = dist(a, b); return d < JAV.min ? 'min' : d > JAV.max ? 'max' : 'ok'; };
+// targets worth a missile when the gunners choose for themselves: enemies in heavy cover from the squad
+const javWorthy = (e, t) => coverFrom(e, t) === 'heavy';
+// Rule: each Javelin team (any surviving member takes the launcher) fires on its own once its squad has stood still
+// for 4 s, is not pinned and may fire (not on Sneak / hold fire; return fire only when shot at), at a seen enemy in
+// range that has heavy cover from the squad. The enemy the player tapped to suppress is the priority target and is
+// engaged whatever its cover or the fire posture. One missile in the air per target; 20 s to reload.
+function javelinStep(t) {
+  if (!t.jav || t.dead || t.broken || t.retreat || moving(t) || stateOf(t) === 'pin' || t.stillT < JAV.lock) return;
+  const prio = t.mode === 'suppress' && t.suppId ? enemies.find(e => e.id === t.suppId && !e.dead) : null;
+  const free = t.roe === 'free' || (t.roe === 'ret' && clock - t.lastIn <= 10);
+  for (const j of t.jav) {
+    if (j.left <= 0 || clock - j.t < JAV.gap) continue;
+    const s = t.soldiers.find(q => q.team === j.team && q.st !== 'k'); if (!s) continue;
+    const ok = e => e && !e.dead && e.seen && javelinCheck(s, e) === 'ok' && los(s, e, coverAt(e.x, e.y) === 'woods' ? 10 : 14) && !missiles.some(m => m.tgt === e);
+    let tgt = ok(prio) ? prio : null;
+    if (!tgt && free) { let bd = 1e9; for (const e of enemies) if (ok(e) && javWorthy(e, t) && dist(s, e) < bd) { bd = dist(s, e); tgt = e; } }
+    if (!tgt) continue;
+    const vs = alive(tgt), v = vs[rand() * vs.length | 0];
+    j.left--; j.t = clock; t.lastFire = clock;
+    missiles.push({ x0: s.x, y0: s.y, v, tgt, t0: clock, t1: clock + dist(s, v) / JAV.speed, by: t, miss: rand() > JAV.hit });
+    log(`${t.name}: Javelin away!`, 'blue');
+  }
+}
+function missileImpact(m) {
+  let x = m.v.x, y = m.v.y;
+  if (m.miss) { const a = rand() * Math.PI * 2, off = 10 + rand() * 10; x += Math.cos(a) * off; y += Math.sin(a) * off; }
+  trails.push({ x0: m.x0, y0: m.y0, x1: x, y1: y, t: performance.now() });
+  if (m.tgt.seen) log(m.miss ? `Javelin misses the ${m.tgt.name}` : `Javelin hit on the ${m.tgt.name}`, m.miss ? 'org' : 'blue');
+  burst({ x, y }, JAV);
 }
 function step(dt) {
   clock += dt;
   for (const t of teams) if (t.smokePlan && !t.dead && simT >= 2) { throwSmoke(t, t.smokePlan.x, t.smokePlan.y); t.smokePlan = null; }
-  for (const t of teams) { autoSmoke(t); grenadeStep(t); }
+  for (const t of teams) { autoSmoke(t); grenadeStep(t); javelinStep(t); }
   for (const n of nades.filter(n => clock >= n.t0)) burst(n);
   nades = nades.filter(n => clock < n.t0);
+  for (const m of missiles.filter(m => clock >= m.t1)) missileImpact(m);
+  missiles = missiles.filter(m => clock < m.t1);
   smokes = smokes.filter(k => clock < k.t0 + k.dur);
   const all = [...teams, ...enemies];
   for (const el of all) moveStep(el, dt);

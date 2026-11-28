@@ -6,7 +6,7 @@ test('game loads with help card, the platoon and five hidden enemy elements', as
   await expect(page.locator('#help')).toBeVisible();
   await page.click('#start');
   await expect(page.locator('#help')).toBeHidden();
-  expect(await page.evaluate(() => window.__pc.teams().map(t => t.tag))).toEqual(['1st', '2nd', '3rd', 'HQ']);
+  expect(await page.evaluate(() => window.__pc.teams().map(t => t.tag))).toEqual(['1st', '2nd', '3rd', 'Wpn', 'HQ']);
   expect(await page.evaluate(() => window.__pc.enemies().length)).toBe(5);
   await expect(page.locator('#contacts')).toHaveText('Contacts 0/5');
   expect(await page.evaluate(() => window.__pc.enemies().filter(e => e.spotted).length)).toBe(0);

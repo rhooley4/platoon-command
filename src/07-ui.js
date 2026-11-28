@@ -8,7 +8,8 @@ function log(msg, kind) {
   setTimeout(() => d.classList.add('old'), 4500); setTimeout(() => d.remove(), 5000);
 }
 const usable = t => t && !t.dead && !t.broken;
-// ---- command tray: one compact card per element (4 across a phone), selected one highlighted ----
+const javLeft = t => (t.jav || []).reduce((n, j) => n + j.left, 0);
+// ---- command tray: one compact card per element (5 across a phone), selected one highlighted ----
 const orderTxt = t => { const L = routeLen(t); return t.dead ? '' : t.broken ? 'falling back' : t.retreat ? 'to the RP' : t.mode === 'suppress' ? (t.supp ? 'suppressing' : 'holding') : L > 1 ? `${Math.round(L)} m · ${legsOf(t).map(legName).join(' → ')}` : t.order === 'hold' ? 'holding' : 'no orders'; };
 function cardHtml(t) {
   const st = stateOf(t), n = alive(t).length, w = t.soldiers.filter(s => s.st === 'w').length, am = teamAmmo(t), ord = !t.dead && (t.path.length || (t.mode === 'suppress' && t.supp));
@@ -18,7 +19,7 @@ function cardHtml(t) {
     + `<span class="bars"><span class="ammo${am < .25 ? ' low' : ''}" title="Ammo"><i style="width:${Math.round(am * 100)}%"></i></span><span class="ammo mor${t.mor < 35 ? ' low' : ''}" title="Morale"><i style="width:${Math.round(t.dead ? 0 : t.mor)}%"></i></span></span></button>`;
 }
 let trayCache = '', routeDrag = false;
-function renderTray() { const h = teams.map(cardHtml).join(''); if (h !== trayCache) { trayCache = h; $('teams').innerHTML = h; } }
+function renderTray() { const h = teams.map(cardHtml).join(''); if (h !== trayCache) { trayCache = h; $('teams').innerHTML = h; $('teams').style.gridTemplateColumns = `repeat(${teams.length},minmax(0,1fr))`; } }
 // ---- orders: presets per route leg; Hold clears the route ----
 const lastLeg = t => t.path.length && !t.retreat ? t.path[t.path.length - 1].leg : null;
 const onLastLeg = (t, f) => { const lg = lastLeg(t); if (lg !== null) for (const q of t.path) if (q.leg === lg) f(q); };
@@ -40,6 +41,7 @@ function suppressEnemy(t, e) {
   t.retreat = false; t.path = []; t.mode = 'suppress'; t.supp = { x: e.x, y: e.y }; t.suppId = e.id;
   if (t.order === 'hold') Object.assign(t, legOf('advance')); // suppressing is not holding: fire rapid, automatically
   if (!los(t, t.supp, 14)) toast(`${t.name} can't see it from here. It fires once it can.`);
+  else if (hasGuns(t) && !inArc(t, e)) { relayGuns(t, Math.atan2(e.y - t.y, e.x - t.x)); toast(`${t.name} re-lays its guns: ${MG.setup} s to set up.`); }
   return true;
 }
 const SHEET = { pace: ['careful', 'normal', 'rush'], mv: ['move', 'contact', 'assault'], roe: ['free', 'ret', 'hold'], rate: ['auto', 'sustained', 'rapid', 'aimed'] };
@@ -80,7 +82,8 @@ function ui() {
     sel.broken ? `${sel.name} is broken until it rallies.` :
     sel.retreat ? `${sel.name} will sprint to the rally point.` :
     tool === 'smoke' ? `Tap within 40 m of ${sel.name} to throw smoke.` :
-    se ? `${sel.name} suppresses the ${se.name}. Tap it again to stop.` :
+    se ? `${sel.name} suppresses the ${se.name}${sel.jav ? ' (Javelin priority)' : ''}. Tap it again to stop.` :
+    sel.jav && !sel.path.length ? `${sel.name}: guns ${gunReady(sel) ? 'up' : 'setting up'}, ${javLeft(sel)} Javelins. Drag for a route, tap an enemy to fire on it.` :
     sel.path.length ? `${sel.name}: ${orderTxt(sel)}. Covers ${Math.round(turnReach(sel))} m this turn.` :
     `${sel.name}: drag for a route, tap an enemy to suppress.`;
 }

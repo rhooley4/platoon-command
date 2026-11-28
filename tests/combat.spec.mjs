@@ -48,6 +48,8 @@ test('smoke blocks line of sight', async ({ page }) => {
 // The attack "fails" when Kalden is not cleared and the squads lose at least a quarter of their 27 men killed.
 // Since automatic smoke (streamlined orders), rushing squads screen themselves and close further before they are
 // stopped, so the rush costs more men (KIA 21-26 per seed, was 12-21) but still never clears the village.
+// Since the weapons squad (it stays in the assembly area here, ~540 m out, and its Javelins engage the walled village
+// squad on their own once it is spotted, its guns add suppression), the rush costs 8-23 KIA but still never clears.
 const SQUADS = ['1', '2', '3'];
 test('frontal rush on the village fails', async ({ page }) => {
   const g = await openGame(page);

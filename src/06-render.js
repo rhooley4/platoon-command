@@ -63,7 +63,7 @@ function drawSupp(t, on) {
   ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(x - r - 6, y); ctx.lineTo(x - r + 8, y); ctx.moveTo(x + r - 8, y); ctx.lineTo(x + r + 6, y); ctx.moveTo(x, y - r - 6); ctx.lineTo(x, y - r + 8); ctx.moveTo(x, y + r - 8); ctx.lineTo(x, y + r + 6); ctx.stroke();
 }
-const RING = { M4: [232,197,71], M249: [240,146,58] };
+const RING = { M4: [232,197,71], M249: [240,146,58], M240: [255,128,96] };
 const COV_COL = { heavy: '#7cc576', light: '#e8c547', none: '#ff6a5a' };
 function nearestThreat(p) { let b = null, bd = 1e9; for (const e of enemies) { if (e.dead || !e.spotted) continue; const d = dist(p, e); if (d < bd) { bd = d; b = e; } } return b; }
 function coverRating(p) { const e = nearestThreat(p); if (e) return coverFrom(p, e); const c = coverAt(p.x, p.y); return c === 'woods' ? 'light' : c === 'building' ? 'near' : null; }
@@ -107,6 +107,12 @@ function drawSector(t, on, sec) {
   ctx.fillStyle = on ? 'rgba(232,197,71,.10)' : 'rgba(61,123,224,.07)'; ctx.strokeStyle = on ? 'rgba(232,197,71,.9)' : 'rgba(61,123,224,.6)'; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r, a - w / 2, a + w / 2); ctx.closePath(); ctx.fill(); ctx.stroke();
 }
+// the weapons squad's machine-gun arc when it has no sector of fire: 90 degrees around the way it last moved
+function drawGunArc(t, on) {
+  const [x, y] = toS(t.x, t.y), r = Math.min(WPN.M240.r, RANGE) * cam.s, { a, w } = gunArc(t);
+  ctx.fillStyle = on ? 'rgba(255,128,96,.10)' : 'rgba(255,128,96,.05)'; ctx.strokeStyle = on ? 'rgba(255,128,96,.85)' : 'rgba(255,128,96,.45)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]);
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r, a - w / 2, a + w / 2); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+}
 function drawRanges(t) {
   const [x, y] = toS(t.x, t.y), types = [...new Set(alive(t).map(s => s.w))].sort((p, q) => WPN[q].r - WPN[p].r);
   for (const w of types) {
@@ -148,6 +154,7 @@ function draw() {
   for (const d of dead) { if (!d.seenBy) continue; const [x, y] = toS(d.x, d.y), k = Math.max(3, cam.s * 2.5); ctx.strokeStyle = d.side === 'blue' ? '#26407a' : '#7a2a22'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - k, y - k); ctx.lineTo(x + k, y + k); ctx.moveTo(x + k, y - k); ctx.lineTo(x - k, y + k); ctx.stroke(); }
   if (losPrev) drawLos();
   for (const t of teams) if (t.sector && !t.dead && !(sectorPrev && t === routeTeam)) drawSector(t, t === sel);
+  for (const t of teams) if (hasGuns(t) && !t.dead && !t.sector && !t.path.length && !(sectorPrev && t === routeTeam)) drawGunArc(t, t === sel);
   if (sectorPrev && routeTeam) {
     const an = anchorOf(routeTeam), [x, y] = toS(an.x, an.y);
     if (sectorPrev.clear) { ctx.strokeStyle = '#e8c547'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(x, y, 60, 0, 7); ctx.stroke(); ctx.setLineDash([]); label('ALL ROUND', x, y - 68, '#e8c547', 13); }
@@ -171,8 +178,16 @@ function draw() {
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x + ox, y + oy, r * 0.8, 0, 7); ctx.fill();
     }
   }
+  // Javelins in flight: a smoke trail from the launcher to the missile; trails linger briefly after impact
+  for (const m of missiles) {
+    const f = Math.min(1, (clock - m.t0) / (m.t1 - m.t0)), [ax, ay] = toS(m.x0, m.y0), [bx, by] = toS(m.v.x, m.v.y), hx = ax + (bx - ax) * f, hy = ay + (by - ay) * f;
+    ctx.strokeStyle = 'rgba(235,235,230,.85)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.fillStyle = '#ffb04a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(hx, hy, 4, 0, 7); ctx.fill(); ctx.stroke();
+  }
+  trails = trails.filter(tr => now - tr.t < 1500);
+  for (const tr of trails) { const [ax, ay] = toS(tr.x0, tr.y0), [bx, by] = toS(tr.x1, tr.y1); ctx.globalAlpha = 0.8 * (1 - (now - tr.t) / 1500); ctx.strokeStyle = '#ebebe6'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.globalAlpha = 1; }
   blasts = blasts.filter(b => now - b.t < 500);
-  for (const b of blasts) { const [x, y] = toS(b.x, b.y), f = (now - b.t) / 500, r = Math.max(8, NADE.radius * cam.s) * (0.4 + f); ctx.globalAlpha = 1 - f; ctx.fillStyle = 'rgba(255,190,90,.55)'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = 1; }
+  for (const b of blasts) { const [x, y] = toS(b.x, b.y), f = (now - b.t) / 500, r = Math.max(8, (b.r || NADE.radius) * cam.s) * (0.4 + f); ctx.globalAlpha = 1 - f; ctx.fillStyle = 'rgba(255,190,90,.55)'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = 1; }
   for (const t of teams) for (const s of t.soldiers) if (s.st !== 'k') soldierDot(s, 'blue');
   for (const e of enemies) {
     if (!e.spotted || e.dead) continue;
@@ -198,8 +213,7 @@ function draw() {
     label(t.tag, x, my - 16, '#dce8ff');
     stressBar(x, my + 14, t.sup);
     if (phase === 'plan') shield(x + 26, my, coverRating(t));
-    if (ST_COL[st]) label(STATE_TXT[st].toUpperCase(), x, my + 32, ST_COL[st], 12);
-    else if (postureTag(t)) label(ROE_TXT[t.roe].toUpperCase(), x, my + 32, '#c9d2c0', 12);
+    const note = markNote(t); if (note) label(note[0], x, my + 32, note[1], 12);
   }
 }
 // Screen positions of friendly markers. Markers that would overlap (zoomed out, or elements bunched up)
@@ -207,7 +221,9 @@ function draw() {
 // Each marker's box (px, around the symbol centre): tag above, stress bar below, plus the state label when shown.
 // standing posture under the marker (only when the element is not on a route: a route's legs carry their own orders)
 const postureTag = t => t.roe !== 'free' && !t.path.length;
-const markBox = t => { const tall = !!ST_COL[stateOf(t)] || postureTag(t); return { hw: tall ? 36 : 22, t: 28, b: tall ? 38 : 20 }; };
+// the line under a marker: its state when stressed, else the weapons squad's guns setting up, else its standing posture
+const markNote = t => { const st = stateOf(t); return ST_COL[st] ? [STATE_TXT[st].toUpperCase(), ST_COL[st]] : settingUp(t) ? ['SETTING UP', '#ffb08f'] : postureTag(t) ? [ROE_TXT[t.roe].toUpperCase(), '#c9d2c0'] : null; };
+const markBox = t => { const tall = !!markNote(t); return { hw: tall ? 36 : 22, t: 28, b: tall ? 38 : 20 }; };
 function layoutMarkers() {
   const m = teams.filter(t => !t.dead).map(t => { const [x, y] = toS(t.x, t.y - 4 / Math.max(cam.s, .5)); return { t, ax: x, ay: y - 22, x, y: y - 22, box: markBox(t) }; });
   for (let k = 0; k < 16; k++) {
