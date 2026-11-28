@@ -27,6 +27,8 @@ then watch both plans play out at once.
 | Balance | Command points earned in play, spent on a per-brigade support menu (company, battalion, brigade tiers). Support is "stretched but not crazy": delayed, limited, counterable. |
 | Build order | Infantry first (IBCT), then vehicles. Units are data (MTOE-style), not code. |
 | Command level | Smallest player-commanded element is the squad. Fire teams are not ordered separately; soldiers still fight, take cover and get hit individually. |
+| Orders | Orders are five presets (Advance, Sneak, Rush, Assault, Hold) set per route leg; rate of fire and smoke are automatic. Tapping a spotted enemy orders suppression. Individual settings stay available in an expert Details sheet. |
+| Auto smoke and frontal assaults | Intended: auto smoke lets squads charging a dug-in position close to its wall, where they are cut down (frontal rush loses ~21–26 of 27). Charging prepared positions should be suicidal; don't "fix" auto smoke to make rushes cheaper. (Owner decision, PR #14.) |
 | Architecture (target) | Authoritative server runs the deterministic simulation and sends each player only what their units see. |
 
 ## Current prototype (Phase 2, single player)
@@ -44,17 +46,20 @@ village SW wall and behind a field wall at the east houses, an MG team in the ea
 Implemented:
 
 - **Movement:** drag a route, tap waypoints, A* around buildings and walls. Pace: careful 0.8 m/s, normal 1.6, rush 3.0.
-- **Queued legs:** each route point carries its leg's pace and movement mode; Pace and Movement buttons set the last leg.
-- **Movement modes:** Move (keep going), To contact (halt at the first *new* contact), Assault (fire on the move, hard to pin).
+- **Orders (presets, `ORDERS` in `src/00-config.js`):** Advance (normal, halt at first new contact, fire at will), Sneak (careful, halt at contact, hold fire beyond 100 m), Rush (rush, keep going, return fire only), Assault (rush, fire on the move, hard to pin, rapid fire, grenades), Hold (clears the route, fire at will, aimed fire).
+- **Queued legs:** each route point carries its leg's order and settings; the order bar sets the last leg. Leg labels on the map show order names (`*` = changed in Details).
+- **Details sheet (experts):** pace, movement mode (Move / To contact / Assault), posture (fire at will / return fire / hold fire), rate (auto / sustained / rapid / aimed) for the last leg, or the standing orders when there is no route.
 - **Sight:** 350 m range; buildings block; woods block after 60 m of depth; smoke blocks. Spotting ranges depend on target cover, pace and whether it fired recently. Fog of war: never seen / seen before / in view.
 - **Combat:** per-soldier fire with weapon range, rate and base hit chance; hit chance falls with range; wounded or killed; suppression (worried 20, suppressed 40, pinned 75); morale (breaks at 20, rallies at 45). Enemy elements that break twice, or break at half strength, withdraw.
 - **Element size:** suppression and morale are per element, scaled by its size against a 4-man team: each round's suppression, and each casualty's morale loss (wounded 12, killed 22) and suppression (+20), are multiplied by 4 / soldiers in the element. A 9-man squad loses about 10 morale per KIA and needs roughly the same *share* of casualties as a fire team to break. Movement slows with the share of wounded, not their number.
 - **Directional cover:** a wall or building within 10 m between target and shooter = heavy (x0.3 hits), woods = light (x0.6), else none. Cover shields on the map rate cover vs the nearest known enemy.
-- **Fire controls:** posture (fire at will / return fire / hold fire within 100 m), rate (sustained / rapid / aimed), ammo basic load (M4 210, M249 600), sector of fire (press-and-hold a route end or element, 90° arc), smoke (4 per squad, 2 for HQ; 40 m throw, ~90 s).
-- **Suppress order:** stay and fire on an area; suppresses anything within 35 m.
+- **Fire controls:** posture and rate come with the order. Automatic rate: rapid when suppressing or assaulting, aimed beyond 60% of the weapon's range, sustained otherwise; any squad under 25% ammo drops to aimed fire. Ammo basic load (M4 210, M249 600). Sector of fire (press-and-hold a route end or element, 90° arc).
+- **Smoke:** 4 per squad, 2 for HQ; 40 m throw, ~90 s. Automatic: a squad on a Rush or Advance leg with no cover from the nearest known shooter, taking fire in the last 2 s, throws one toward that shooter (at most once per 30 s). Manual: Smoke button, then tap within 40 m.
+- **Grenades:** 4 per squad, 2 for HQ (data). An element whose movement mode is Assault throws one every 4 s at a spotted enemy within 30 m that has heavy cover from it; after a 1.5 s fuse it can wound or kill anyone within 10 m (50% at the burst point, falling to 0 at 10 m), ignoring cover, and adds suppression.
+- **Suppress:** tap a spotted enemy with a squad selected: the squad drops its route, stays and fires on that spot, suppressing anything within 35 m. Tap it again to stop; tapping ground plots a route instead.
 - **Retreat:** sprint to the rally point, half as likely to be hit, cannot fire or be pinned; arriving resets stress.
 - **Line-of-sight preview:** press and hold empty ground.
-- **Command tray:** one compact card per element (four across a phone): tag, strength and wounded, state, ammo and morale bars, and a dot when it has orders. The selected element's route summary is in the hint line.
+- **Command tray:** by default only one compact card per element (four across a phone: tag, strength and wounded, state, ammo and morale bars, a dot when it has orders), a hint and END TURN (about 120 px tall). Selecting a squad adds its actions left of END TURN (Hold or Clear, Retreat, Smoke, Details) and the hint moves on top; with a route, the order bar (five presets) slides in above the cards. Tap the selected card again to deselect. After a route is drawn the map pans so its end stays above the tray.
 - **Map markers:** tagged 1st, 2nd, 3rd, HQ. Overlapping markers (zoomed out) are spread apart with a leader line; a tap picks the nearest marker.
 - **Win/loss:** win when every enemy element is destroyed or has withdrawn; lose when every friendly element is destroyed or broken.
 - **Balance guards (seeded tests):** a three-squad frontal rush on the village fails (not cleared, at least 25% killed); suppressing the village wall position from the west woods while a second squad works onto its open west flank destroys it at low cost.

@@ -22,22 +22,21 @@
 <div id="feed" aria-live="polite"></div>
 <div class="toast" id="toast" role="status"></div>
 
-<div class="tray">
+<div class="tray" id="tray">
+  <div class="orders seg" id="orders" role="group" aria-label="Order for the last leg" hidden>
+    <button data-o="advance">Advance</button><button data-o="sneak">Sneak</button><button data-o="rush">Rush</button><button data-o="assault">Assault</button><button data-o="hold">Hold</button>
+  </div>
   <div class="teams" id="teams" role="group" aria-label="Platoon elements"></div>
-  <div class="row">
-    <div class="seg" id="pace" role="group" aria-label="Order">
-      <button data-p="careful">Careful</button><button data-p="normal">Normal</button><button data-p="rush">Rush</button><button data-p="suppress">Suppress</button>
-    </div>
-    <button class="clear" id="clear">Clear</button>
+  <p class="hint" id="hint">Tap a squad, then drag from it to plot a route.</p>
+  <div class="acts" id="acts" role="group" aria-label="Squad actions" hidden>
+    <button id="hold">Hold</button><button id="clear" hidden>Clear</button><button class="retreat" id="retreat">Retreat</button><button id="smoke">Smoke</button><button id="more" aria-label="Details: pace, movement, fire and rate">Details</button>
   </div>
-  <div class="fire" id="fire">
-    <button data-f="mv"><small>Movement</small><span>Move</span></button>
-    <button data-f="roe"><small>Posture</small><span>Fire at will</span></button>
-    <button data-f="rate"><small>Rate</small><span>Sustained</span></button>
-    <button data-f="smoke"><small>Smoke</small><span>2 left</span></button>
-  </div>
-  <div class="row"><button class="retreat" id="retreat">RETREAT</button><button class="go" id="go" style="flex:1">END TURN</button></div>
-  <p class="hint" id="hint">Drag from a blue marker to draw its route.</p>
+  <button class="go" id="go">END TURN</button>
+</div>
+<div class="sheet" id="sheet" role="dialog" aria-label="Order details" hidden>
+  <div class="sh-head"><b id="shTitle">Details</b><button id="shDone">Done</button></div>
+  <div id="sheetRows"></div>
+  <p class="hint">For experts. Orders set all of these; changes here apply to the last leg and mark it with *.</p>
 </div>
 
 <div class="help" id="help">
@@ -46,18 +45,15 @@
     <p class="sub">Phase 2 prototype · contact and fire</p>
     <p>You lead an infantry rifle platoon: 1st, 2nd and 3rd Squad (nine men each: a squad leader and two four-man fire teams, each with a light machine gun) and the platoon HQ (platoon leader, radio operator, platoon sergeant and medic). You give orders to whole squads; the soldiers spread out in formation and each one fights, takes cover and gets hit on his own. Two enemy rifle squads, a machine gun team and a small outpost hold Kalden village and the ground east of it, with another rifle squad in the north woods. Destroy them or make them withdraw. An enemy element that breaks twice, or breaks after losing half its men, leaves the fight.</p>
     <ol>
-      <li><b>Pick a squad</b> from the cards at the bottom, or tap its marker on the map. Each card shows strength, state, and two bars: <b style="color:#e8c547">ammo</b> and <b style="color:#7cc576">morale</b>. A yellow dot means the squad has orders. Dashed rings show how far its rifles (M4) and light machine guns (M249) reach. <b>Drag from it</b> to draw a route, or tap the map to add waypoints.</li>
-      <li><b>Pick a pace.</b> Rush is fast but exposed; Careful is slow but harder to spot and hit.</li>
-      <li><b>Queue legs.</b> Drag from the end of a route to add another leg. Pace and Movement always set the last leg, so you can rush across open ground, then go careful once in the woods. Rush draws thick, careful draws dotted.</li>
-      <li><b>Movement mode.</b> <b>Move</b> keeps going under fire. <b>To contact</b> halts and returns fire the moment the squad spots a new enemy or comes under fire. <b>Assault</b> fires on the move and is hard to pin: use it for the final push.</li>
-      <li><b>Sector of fire.</b> Press and hold the end of a route (or the squad, if it has no route) until an arc appears. Drag to aim it, release to set. Release on the point itself to clear it. Dragging from a route's end without holding extends the route.</li>
-      <li><b>Suppress</b> makes the squad stay put and fire on a spot you tap, pinning anyone there so other elements can move.</li>
-      <li><b>Fire controls.</b> <b>Posture</b>: fire at will, return fire only, or hold fire (shoot only inside 100 m, so you stay hidden). <b>Rate</b>: sustained, rapid (more suppression, burns ammo), or aimed (fewer rounds, more hits). <b>Smoke</b>: tap it, then tap within 40 m to throw a grenade. The cloud blocks sight both ways for about 90 seconds. Each squad carries four.</li>
-      <li><b>Cover is directional.</b> Walls and buildings protect only when they sit between you and the shooter, so flanking matters. Shields on the map rate cover against the nearest known enemy: <b style="color:#7cc576">green</b> heavy, <b style="color:#e8c547">yellow</b> light, <b style="color:#ff8a7e">red</b> none, grey = cover nearby but no known threat. Low stone walls stop bullets but don't block sight.</li>
-      <li><b>Line of sight.</b> Press and hold empty ground to see everything visible from that spot, and which known enemies could see it. Drag to move the check; release to close.</li>
-      <li><b>Retreat.</b> The squad sprints back to the rally point (RP). It can't fire, but it's half as likely to be hit and can't be pinned. Arriving resets its stress and restores some morale.</li>
-      <li><b>Stress and morale.</b> The bar under each marker is stress (suppression): green calm, yellow worried, orange suppressed, red pinned. Squad cards show ammo and morale. A bigger element shrugs off a single casualty or burst more easily than a small one.</li>
-      <li><b>End turn.</b> 60 seconds play out. Squads return fire on their own at any enemy they can see. When markers crowd together, they spread apart with a thin line back to where the soldiers really are.</li>
+      <li><b>Pick a squad</b>: tap its card or marker (tap the card again to deselect). Cards show strength, state, <b style="color:#e8c547">ammo</b> and <b style="color:#7cc576">morale</b>. <b>Drag from the squad</b> to draw a route, or tap the map to add waypoints.</li>
+      <li><b>Give an order</b> for the route from the bar above the cards. <b>Advance</b>: normal pace, halts and fights at first contact. <b>Sneak</b>: slow and hard to spot, holds fire unless an enemy is within 100 m. <b>Rush</b>: fast, keeps going, only returns fire. <b>Assault</b>: fires on the move, hard to pin, throws grenades at enemies behind cover within 30 m. <b>Hold</b>: stay put and fire at will.</li>
+      <li><b>Queue legs.</b> Drag from the end of a route to add a leg; the order you pick sets the last leg. Rush across the open, then Sneak into the woods.</li>
+      <li><b>Suppress</b>: tap a spotted enemy. The squad stays put and pins it with fire so others can move. Tap it again to stop.</li>
+      <li><b>Squads handle the small stuff.</b> They pick their rate of fire, conserve ammo when low, and pop smoke when caught in the open under fire. <b>Smoke</b> by hand: tap Smoke, then a spot within 40 m. <b>Details</b> holds the individual settings for experts.</li>
+      <li><b>Sector of fire</b>: press and hold a route's end (or the squad) and drag to aim. <b>Line of sight</b>: press and hold empty ground.</li>
+      <li><b>Cover is directional.</b> Walls and buildings protect only from fire on their far side, so flank. Shields rate cover against the nearest known enemy: <b style="color:#7cc576">green</b> heavy, <b style="color:#e8c547">yellow</b> light, <b style="color:#ff8a7e">red</b> none.</li>
+      <li><b>Retreat</b> sprints back to the rally point (RP): can't fire, half as likely to be hit, arrives calm.</li>
+      <li><b>End turn.</b> 60 seconds play out. The bar under each marker is stress: green calm, yellow worried, orange suppressed, red pinned.</li>
     </ol>
     <p>Combat is lethal. Open ground gets people killed; woods, walls and lying still save them. Squads under heavy fire become <b>suppressed</b>, then <b>pinned</b> (they stop moving). Losses and pinning wear down morale until a squad <b>breaks</b> and falls back. You lose when every squad and the HQ are destroyed or broken.</p>
     <div class="key">

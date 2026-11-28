@@ -17,7 +17,27 @@ html,body{margin:0;height:100%;background:#1b1f1a;color:var(--ink);font:15px/1.4
 #feed div{background:var(--hud);border-left:3px solid var(--mute);border-radius:6px;padding:4px 10px;font:600 14px/1.3 'Barlow Condensed',sans-serif;letter-spacing:.02em;transition:opacity .4s}
 #feed .red{border-color:var(--red);color:#ffd9d4}#feed .org{border-color:var(--org)}#feed .blue{border-color:var(--blue)}#feed .acc{border-color:var(--acc)}
 #feed .old{opacity:0}
-.tray{position:fixed;left:8px;right:8px;bottom:8px;margin:0 auto;max-width:560px;background:var(--hud);border:1px solid var(--line);border-radius:16px;padding:8px;display:grid;gap:6px}
+/* tray: by default just the cards, a hint and END TURN. With a squad selected the hint moves on top and the squad's
+   actions sit left of END TURN; with a route, the order bar (five presets) slides in above the cards. */
+.tray{position:fixed;left:8px;right:8px;bottom:8px;margin:0 auto;max-width:560px;background:var(--hud);border:1px solid var(--line);border-radius:16px;padding:8px;display:grid;gap:6px;grid-template-columns:minmax(0,1fr) 104px;grid-template-areas:"teams teams" "hint go"}
+.tray.sel{grid-template-areas:"hint hint" "teams teams" "acts go"}
+.tray.sel.route{grid-template-areas:"hint hint" "orders orders" "teams teams" "acts go"}
+.tray .teams{grid-area:teams}.tray .hint{grid-area:hint}.tray .go{grid-area:go}.tray .acts{grid-area:acts}.tray .orders{grid-area:orders}
+.tray>.hint{align-self:center;text-align:left;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tray.sel>.hint{text-align:center;font-size:12px}
+.orders{grid-template-columns:repeat(5,minmax(0,1fr));animation:up .16s ease-out}
+@keyframes up{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
+.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.acts button{padding:0 2px;font:600 15px/1.1 'Barlow Condensed',sans-serif;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acts button small{display:block;font:500 11px/1.1 Barlow,sans-serif;color:var(--mute)}
+.acts button.on{border-color:var(--acc);background:rgba(232,197,71,.16)}
+.sheet{position:fixed;left:8px;right:8px;bottom:8px;margin:0 auto;max-width:560px;background:#20251f;border:1px solid var(--line);border-radius:16px;padding:10px 10px 8px;display:grid;gap:8px;box-shadow:0 -8px 24px rgba(0,0,0,.4);animation:up .16s ease-out}
+.sh-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sh-head b{font:700 18px 'Barlow Condensed',sans-serif;letter-spacing:.02em}
+.sh-head button{padding:0 18px;font:700 16px 'Barlow Condensed',sans-serif}
+#sheetRows{display:grid;gap:6px}
+.sh-row{display:grid;gap:2px}
+.sh-row small{font:500 11px/1.2 Barlow,sans-serif;color:var(--mute);letter-spacing:.04em;text-transform:uppercase}
 /* one card per element: tag + strength, state, ammo (yellow) and morale (green) bars */
 .teams{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .team{position:relative;text-align:left;padding:4px 8px 6px;display:grid;gap:1px;min-height:50px}
@@ -39,26 +59,19 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 button:disabled{opacity:.45;cursor:default}
 .st-steady{color:#9fd49a}.st-supp{color:var(--org)}.st-pin,.st-dead{color:#ff8a7e}.st-broken{color:#ff8a7e}
 .row{display:flex;gap:6px}
-.seg{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.seg button{border:0;border-radius:0;background:none;font:600 15px 'Barlow Condensed',sans-serif;letter-spacing:0;padding:0 1px}@media(max-width:420px){.seg button{font-size:14px}.clear{padding:0 9px}}
+.seg{display:grid;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:none;font:600 15px 'Barlow Condensed',sans-serif;letter-spacing:0;padding:0 1px}
 .seg button+button{border-left:1px solid var(--line)}
 .seg button.on{background:var(--acc);color:#1b1f1a}
-.seg button[data-p=suppress].on{background:var(--org)}
-.fire{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.fire button{display:grid;align-content:center;padding:2px 4px;font:600 15px/1.1 'Barlow Condensed',sans-serif;letter-spacing:0}
-.fire span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fire small{display:block;font:500 11px/1.1 Barlow,sans-serif;color:var(--mute);letter-spacing:.02em}
-.fire button.on{border-color:var(--acc);background:rgba(232,197,71,.16)}
-.fire button.warn{border-color:var(--org)}
 .ammo{display:block;height:4px;border-radius:2px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:2px}
 .ammo i{display:block;height:100%;background:var(--acc)}
 .ammo.low i{background:var(--red)}
 .ammo.mor i{background:#7cc576}.ammo.mor.low i{background:var(--red)}
 .st-worried,.st-retreat{color:var(--acc)}
-.retreat{padding:0 16px;font:700 17px 'Barlow Condensed',sans-serif;letter-spacing:.04em;color:#ffd9d4;border-color:rgba(216,71,58,.7)}
-.retreat.on{background:var(--red);color:#fff}
-.clear{padding:0 12px;font:600 15px 'Barlow Condensed',sans-serif}
-.go{background:var(--blue);border-color:transparent;font:700 19px 'Barlow Condensed',sans-serif;letter-spacing:.06em}
+.acts .retreat{color:#ffd9d4;border-color:rgba(216,71,58,.7)}
+.acts .retreat.on{background:var(--red);border-color:var(--red);color:#fff}
+.go{background:var(--blue);border-color:transparent;font:700 17px 'Barlow Condensed',sans-serif;letter-spacing:.02em;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.go:disabled{font-size:15px}
 .hint{font-size:13px;line-height:1.3;color:var(--mute);text-align:center;margin:0}
 .toast{position:fixed;left:50%;top:62px;transform:translate(-50%,-8px);background:var(--hud);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font:600 16px 'Barlow Condensed',sans-serif;letter-spacing:.02em;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;max-width:calc(100% - 24px);text-align:center}
 .toast.show{opacity:1;transform:translate(-50%,0)}
@@ -76,4 +89,4 @@ button:disabled{opacity:.45;cursor:default}
 .card .row button{flex:1}
 .stats{display:grid;grid-template-columns:auto auto;gap:4px 16px;margin:12px 0 16px;font-size:15px}
 .stats span:nth-child(even){text-align:right;font-weight:600}
-@media (prefers-reduced-motion:reduce){.toast,#feed div{transition:none}}
+@media (prefers-reduced-motion:reduce){.toast,#feed div{transition:none}.orders,.sheet{animation:none}}

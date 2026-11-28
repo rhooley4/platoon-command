@@ -126,30 +126,62 @@ test('every element can be selected from the tray; a non-first element takes a d
   expect(Object.fromEntries(r.lens)['3']).toBeGreaterThan(2);
   expect(r.lens.filter(([id, n]) => id !== '3' && n > 0)).toEqual([]);
   await expect(page.locator('#teams [data-t="3"]')).toHaveClass(/\bord\b/);
-  await expect(page.locator('#hint')).toContainText(/3rd Squad: \d+ m · normal/);
+  await expect(page.locator('#hint')).toContainText(/3rd Squad: \d+ m · Advance/);
   g.check();
 });
 
-test('tray fits a 390 px phone: one row of 4 cards, no taller than the one-squad tray, 44 px targets, no tiny text', async ({ page }) => {
-  const g = await openGame(page);
-  const r = await page.evaluate(() => {
-    const tray = document.querySelector('.tray'), tr = tray.getBoundingClientRect(), strip = document.getElementById('teams');
-    const cards = [...strip.querySelectorAll('[data-t]')].map(b => b.getBoundingClientRect());
-    const buttons = [...tray.querySelectorAll('button')].map(b => { const q = b.getBoundingClientRect(); return { t: b.textContent.trim().slice(0, 12), w: q.width, h: q.height }; });
-    const small = [...tray.querySelectorAll('*')].filter(el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))
-      .map(el => ({ t: el.textContent.trim().slice(0, 12), px: parseFloat(getComputedStyle(el).fontSize) })).filter(x => x.px < 11);
-    return { page: document.documentElement.scrollWidth, left: tr.left, right: tr.right, height: tr.height, tops: cards.map(c => Math.round(c.top)), rights: cards.map(c => c.right), overflow: strip.scrollWidth - strip.clientWidth, buttons, small };
-  });
+// Measures the tray: every button a 44 px touch target, nothing past 390 px, no text under 11 px.
+const measureTray = page => page.evaluate(() => {
+  const tray = document.querySelector('.tray'), tr = tray.getBoundingClientRect(), strip = document.getElementById('teams');
+  const cards = [...strip.querySelectorAll('[data-t]')].map(b => b.getBoundingClientRect());
+  const vis = el => el.getClientRects().length > 0;
+  const buttons = [...tray.querySelectorAll('button')].filter(vis).map(b => { const q = b.getBoundingClientRect(); return { t: b.textContent.trim().slice(0, 12), w: q.width, h: q.height, r: q.right, sw: b.scrollWidth - b.clientWidth }; });
+  const small = [...tray.querySelectorAll('*')].filter(vis).filter(el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))
+    .map(el => ({ t: el.textContent.trim().slice(0, 12), px: parseFloat(getComputedStyle(el).fontSize) })).filter(x => x.px < 11);
+  return { page: document.documentElement.scrollWidth, left: tr.left, right: tr.right, height: tr.height, tops: cards.map(c => Math.round(c.top)), rights: cards.map(c => c.right), overflow: strip.scrollWidth - strip.clientWidth, buttons, small };
+});
+const trayRules = r => {
   expect(r.page).toBeLessThanOrEqual(390);
   expect(r.left).toBeGreaterThanOrEqual(0);
   expect(r.right).toBeLessThanOrEqual(390);
-  expect(r.height).toBeLessThanOrEqual(295); // the one-squad tray before this change was 295 px
   expect(r.tops.length).toBe(4);
-  expect(new Set(r.tops).size).toBe(1); // one row
+  expect(new Set(r.tops).size).toBe(1); // one row of cards
   expect(Math.max(...r.rights)).toBeLessThanOrEqual(390);
   expect(r.overflow).toBeLessThanOrEqual(0); // no horizontal scrolling
-  for (const b of r.buttons) { expect(b.h, b.t).toBeGreaterThanOrEqual(44); expect(b.w, b.t).toBeGreaterThanOrEqual(44); }
+  for (const b of r.buttons) { expect(b.h, b.t).toBeGreaterThanOrEqual(44); expect(b.w, b.t).toBeGreaterThanOrEqual(44); expect(b.r, b.t).toBeLessThanOrEqual(390); expect(b.sw, b.t).toBeLessThanOrEqual(0); }
   expect(r.small).toEqual([]);
+};
+test('tray fits a 390 px phone: by default only the cards and END TURN, at most 150 px tall', async ({ page }) => {
+  const g = await openGame(page);
+  const r = await measureTray(page);
+  trayRules(r);
+  expect(r.height).toBeLessThanOrEqual(150); // was 246 px before the streamlined orders
+  expect(r.buttons.map(b => b.t)).toEqual(['1st9/9Calm', '2nd9/9Calm', '3rd9/9Calm', 'HQ4/4Calm', 'END TURN']);
+  g.check();
+});
+
+test('with a squad and a route selected, the order bar fits too', async ({ page }) => {
+  const g = await openGame(page);
+  await page.locator('#teams [data-t="1"]').click();
+  const s = await measureTray(page);
+  trayRules(s);
+  expect(s.buttons.map(b => b.t).slice(4)).toEqual(['Hold', 'Retreat', 'Smoke4 left', 'Details', 'END TURN']); // compact: no route yet
+  const m = await page.evaluate(() => window.__pc.markers().find(m => m.id === '1'));
+  await page.mouse.move(m.x, m.y); await page.mouse.down();
+  await page.mouse.move(m.x + 50, m.y - 150, { steps: 10 }); await page.mouse.up();
+  await expect(page.locator('#orders')).toBeVisible();
+  const r = await measureTray(page);
+  trayRules(r);
+  expect(r.buttons.map(b => b.t).slice(0, 5)).toEqual(['Advance', 'Sneak', 'Rush', 'Assault', 'Hold']);
+  expect(r.buttons.map(b => b.t)).toContain('Clear');
+  expect(r.height).toBeLessThan(246); // still shorter than the old tray
+  // the route's end stays visible above the grown tray
+  const end = await page.evaluate(() => { const t = window.__pc.teams()[0], e = t.path.at(-1); return window.__pc.toS(e.x, e.y); });
+  expect(end[1]).toBeLessThan(780 - r.height - 8);
+  // tapping the selected card again deselects and returns to the default tray
+  await page.locator('#teams [data-t="1"]').click();
+  await expect(page.locator('#orders')).toBeHidden();
+  await expect(page.locator('#acts')).toBeHidden();
   g.check();
 });
 

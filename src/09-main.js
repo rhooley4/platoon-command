@@ -10,8 +10,8 @@ function frame(ts) {
     if ((uiTick += dt) > 0.25) { uiTick = 0; ui(); }
     if (!checkEnd() && simT >= TURN - 1e-6) {
       phase = 'plan'; turn++;
-      for (const t of teams) if (t.mode === 'suppress' && t.supp && !los(t, t.supp, 14)) t.supp = null;
-      if (!usable(sel)) sel = teams.find(usable) || sel;
+      for (const t of teams) if (t.mode === 'suppress' && (!t.supp || !los(t, t.supp, 14) || (enemies.find(e => e.id === t.suppId) || {}).dead)) stopSupp(t);
+      if (sel && !usable(sel)) sel = null;
       ui(); toast(`Turn ${turn}. Plan your moves.`);
     }
   }
@@ -32,6 +32,13 @@ window.__pc = {
   // screen positions of friendly markers after decluttering (what the player sees and taps)
   markers: () => layoutMarkers().map(m => ({ id: m.t.id, x: m.x, y: m.y, ax: m.ax, ay: m.ay })),
   setZoom: s => { cam.s = s; clampCam(); }, minZoom: () => minS, checkEnd, wound, incoming,
+  // orders: presets per leg (Hold clears the route), the expert sheet, tap-to-suppress, automatic rate/smoke, grenades
+  orders: () => ORDERS, legOf, order: (id, o) => { setOrder(teams.find(t => t.id === id), o); ui(); },
+  setDetail: (id, k, v) => { setDetail(teams.find(t => t.id === id), k, v); ui(); },
+  suppress: (id, eid) => { suppressEnemy(teams.find(t => t.id === id), enemies.find(e => e.id === eid)); ui(); },
+  enemyMarker: id => { const m = enemyMark(enemies.find(e => e.id === id)); return { x: m.x, y: m.y }; },
+  rateFor: (id, d, w) => rateFor(teams.find(t => t.id === id), d, w || 'M4'), autoSmoke: id => autoSmoke(teams.find(t => t.id === id)),
+  smokes: () => smokes, grenadeRules: () => NADE, deselect: () => { sel = null; ui(); },
   // run the simulation headlessly for `secs` seconds of game time (fog/spotting updated every 0.5 s)
   sim: (secs, stopWhen) => { phase = 'exec'; for (let t = 0; t < secs; t += 0.1) { simT = Math.min(TURN, simT + 0.1); step(0.1); if (Math.round(t * 10) % 5 === 0) updateFog(); if (stopWhen && stopWhen()) break; } phase = 'plan'; simT = 0; updateFog(); }
 };
