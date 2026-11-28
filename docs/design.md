@@ -29,12 +29,12 @@ then watch both plans play out at once.
 | Command level | Smallest player-commanded element is the squad. Fire teams are not ordered separately; soldiers still fight, take cover and get hit individually. |
 | Orders | Orders are five presets (Advance, Sneak, Rush, Assault, Hold) set per route leg; rate of fire and smoke are automatic. Tapping a spotted enemy orders suppression. Individual settings stay available in an expert Details sheet. |
 | Auto smoke and frontal assaults | Intended: auto smoke lets squads charging a dug-in position close to its wall, where they are cut down (frontal rush loses ~21–26 of 27). Charging prepared positions should be suicidal; don't "fix" auto smoke to make rushes cheaper. (Owner decision, PR #14.) |
-| Architecture (target) | Authoritative server runs the deterministic simulation and sends each player only what their units see. |
+| Architecture | Authoritative server runs the deterministic simulation and sends each player only what their units see. The simulation is server-ready (#9): see Architecture below. |
 
 ## Current prototype (Phase 2, single player)
 
 The player commands an IBCT rifle platoon (ATP 3-21.8) as four elements, defined as data
-(`PLATOON` and `ELEMENT_TYPES` in `src/03-units.js`): 1st, 2nd and 3rd Squad, 9 soldiers each
+(`PLATOON` and `ELEMENT_TYPES` in `src/sim/units.js`): 1st, 2nd and 3rd Squad, 9 soldiers each
 (SL with M4; Alpha and Bravo fire teams of TL M4, grenadier M4, AR M249, rifleman M4), the Weapons
 Squad (weapons squad leader, two M240B gun teams of gunner and assistant gunner, two Javelin teams of
 gunner and ammo bearer; 9 soldiers, ordered as one squad, tagged "Wpn") and the platoon HQ (PL, RTO,
@@ -47,7 +47,7 @@ east treeline, a 3-man outpost at the village south wall, and a rifle squad in t
 Implemented:
 
 - **Movement:** drag a route, tap waypoints, A* around buildings and walls. Pace: careful 0.8 m/s, normal 1.6, rush 3.0.
-- **Orders (presets, `ORDERS` in `src/00-config.js`):** Advance (normal, halt at first new contact, fire at will), Sneak (careful, halt at contact, hold fire beyond 100 m), Rush (rush, keep going, return fire only), Assault (rush, fire on the move, hard to pin, rapid fire, grenades), Hold (clears the route, fire at will, aimed fire).
+- **Orders (presets, `ORDERS` in `src/sim/config.js`):** Advance (normal, halt at first new contact, fire at will), Sneak (careful, halt at contact, hold fire beyond 100 m), Rush (rush, keep going, return fire only), Assault (rush, fire on the move, hard to pin, rapid fire, grenades), Hold (clears the route, fire at will, aimed fire).
 - **Queued legs:** each route point carries its leg's order and settings; the order bar sets the last leg. Leg labels on the map show order names (`*` = changed in Details).
 - **Details sheet (experts):** pace, movement mode (Move / To contact / Assault), posture (fire at will / return fire / hold fire), rate (auto / sustained / rapid / aimed) for the last leg, or the standing orders when there is no route.
 - **Sight:** 350 m range; buildings block; woods block after 60 m of depth; smoke blocks. Spotting ranges depend on target cover, pace and whether it fired recently. Fog of war: never seen / seen before / in view.
@@ -62,7 +62,7 @@ Implemented:
 - **Weapons squad, Javelin (`JAV`):** 2 missiles per team (4), 65 m minimum, 2,000 m maximum (FM 3-22.37), ~140 m/s flight shown as a smoke trail. **Command-operated only (owner decision):** a team fires only at the enemy the player taps with the weapons squad selected, never on its own, once the squad has been still 4 s and is not pinned, regardless of posture. One missile in the air per target, 20 s reload, 90% hit. Burst: 90% casualty chance at the impact falling to 30% at 8 m, ignoring cover; heavy suppression within 25 m. Any surviving team member takes over the launcher.
 - **Garrisons (buildings):** a route that ends on a building (tap or drag onto it) goes to the building's door and in (ENTER on the map). Inside: heavy cover from every direction (x0.3 hits), soldiers at the windows along the walls, and the squad sees and fires from (and is seen at) the wall facing each target; spotting range 150 m unless it fired (owner decision: harder to spot than a squad lying in the open, 200 m). One squad per building (`BUILDING_CAP`); planning refuses a building a friendly squad holds or is ordered into, or a known enemy holds; a squad that finds an unknown enemy inside waits at the door. Any new route (or retreat) leaves by the door. Selecting a squad in planning shows each building's room (0/1 green, 1/1 red); held buildings are outlined in blue or red with a house badge. Counters: grenades (a garrison is in heavy cover, so assaulting squads within 30 m throw them), Javelins (eligible targets), suppression (unaffected by cover), and approaching where the building's walls cannot see. The enemy rifle squad E5 garrisons the village south house.
 - **Command points (`CP_*`, `OBJECTIVES`):** start with 2; at the end of every turn +2, +1 per objective held, +1 while the platoon leader is alive. Objectives: A Kalden (village centre) and B Treeline (east treeline, enemy-held at the start); held by the side with more unbroken soldiers within 50 m (a tie holds nothing), shown as a ring and flag in the holder's colour. The enemy does not use points yet.
-- **Support (`SUPPORT` in `src/00-config.js`):** the **Support** button sits in the default tray next to END TURN and shows the points (the top bar has no room at 390 px). It opens a sheet of assets by tier, each with cost, arrival and uses left; this turn's requests can be cancelled for a refund. Choose one, then tap the map (a squad for resupply and casevac; two taps for the Apache line). Planned strikes show a crosshair, spread ring, name and ETA.
+- **Support (`SUPPORT` in `src/sim/config.js`):** the **Support** button sits in the default tray next to END TURN and shows the points (the top bar has no room at 390 px). It opens a sheet of assets by tier, each with cost, arrival and uses left; this turn's requests can be cancelled for a refund. Choose one, then tap the map (a squad for resupply and casevac; two taps for the Apache line). Planned strikes show a crosshair, spread ring, name and ETA.
 
   | Tier | Asset | CP | Arrives | Per match | Effect |
   | --- | --- | --- | --- | --- | --- |
@@ -82,11 +82,84 @@ Implemented:
 - **Win/loss:** win when every enemy element is destroyed or has withdrawn; lose when every friendly element is destroyed or broken.
 - **Balance guards (seeded tests):** a three-squad frontal rush on the village fails (not cleared, at least 25% killed; 14–24 of 27 KIA with E5 garrisoning the village south house; the weapons squad's Javelins only fire when ordered); suppressing the village wall position from the west woods while a second squad works onto its open west flank destroys it at low cost.
 
+## Architecture (issue #9)
+
+The game is two layers. **`src/sim/`** is the simulation: plain ES modules with no DOM, canvas, `window`,
+`performance.now`, `Math.random` or engine-dependent math, so it runs identically in the browser and in Node (the
+future authoritative server). **`src/client/`** draws, takes input and runs the UI on top of it. `build.mjs` bundles
+`src/client/main.js` (esbuild) into the single page `dist/index.html`.
+
+- **One game state object** (`newGame` in `src/sim/state.js`): turn, phase (`plan` / `exec` / `over`), clock, the
+  RNG state, and per side its command points, support used and elements; plus smokes, grenades and missiles in
+  flight, rounds due, support missions and casualty markers. Plain JSON: cross-references are ids. `toJSON`,
+  `fromJSON`, `cloneState`; `hashState` hashes it (canonical JSON) to compare games. A server holds one per match.
+- **Determinism.** All randomness is `rand(S)` (mulberry32 state in `S.rng`); time is only the sim clock; floating
+  point uses `src/sim/dmath.js` (sin, cos, atan2, log, exp, pow, hypot from IEEE-exact operations: Node 22 and
+  Chromium already differ in the last bit of `Math.atan2`). Same seed + same orders = the same game, bit for bit.
+- **Turns.** `resolveTurn(S, { blue, red })` applies both sides' orders and runs 60 s in 600 ticks of 0.1 s, spotting
+  every 0.5 s and at the end, then ends the turn (command points, next turn). The game ends as soon as a side has won.
+  The local client runs the same turn tick by tick (`startTurn`, `tickTurn`), paced in real time (6x).
+- **The AI side.** `aiOrders(S, 'red')` gives the enemy's orders: none; the defenders hold and fight by their built-in
+  rules (ambush range, return fire, break, withdraw). Combat rules are still blue/red-asymmetric (player squads use
+  orders and postures, the AI ambush rules); making both sides playable is part of #10.
+
+### Orders (one order set per side per turn, JSON)
+
+The client plans by editing its own elements as a draft (helpers in `src/sim/orders.js`: `addPoint`, `setOrder`,
+`setDetail`, `suppressEnemy`, `setSector`, `planSmoke`, `toggleRetreat`, `planSupport`), then `extractOrders` turns
+the draft into the order set below. `applyOrders` applies one at the start of the turn and validates it: waypoints in
+the map, legal settings, every new leg clear of buildings and walls (except into and out of a building by its door),
+suppress targets only enemies the side has spotted, retreat routes worked out by the sim, support through the usual
+cost, limit and range checks. An element left out keeps its orders.
+
+```js
+{ v: 1, side: 'blue', turn: 3,
+  elements: { '1': {
+    order: 'advance', pace: 'normal', mv: 'contact', roe: 'free', rate: 'auto',  // standing orders (Details sheet)
+    route: [{ x, y, leg: 0, order, pace, mv, roe, rate }, { x, y, leg: 1, ..., enter: 7 }],  // each waypoint carries its leg's settings
+    suppress: { x, y, target: 'E1' } | null,   // area fire; target = enemy element (Javelin priority)
+    sector: { a, w } | null, smoke: { x, y } | null, retreat: false } },
+  support: [{ key: 'mortar60', x, y }, { key: 'resupply', team: 'HQ' }, { key: 'apache', x, y, x2, y2 }] }
+```
+
+### Events
+
+The sim reports what happens through `emit(S, type, payload)` (also `S.emit`); `on(S, fn)` subscribes. Every event
+has `t` (game clock) and `vis` (which sides may see it). The client turns them into the radio log, tracers, bursts
+and missile trails (and, with #18, sound); `resolveTurn` returns the turn's events for the server. Names are stable:
+add new ones, don't rename.
+
+| Event | Payload | Seen by |
+| --- | --- | --- |
+| `shot` | x, y (shooter), side, weapon, id, tx, ty (aim), tracer | own side; the other if it sees the shooter (else it gets `{ shot, side, weapon, hidden: true }`) |
+| `hit` / `kill` | x, y, side, id, i (soldier). Exclusive: a wound emits `hit`; a kill emits only `kill` | own side; the other if it sees the element |
+| `suppression` | id, side, state (`worried`, `supp`, `pin`, ...) when the element's stress state changes | as above |
+| `grenade_throw` / `grenade` | x, y (and t0) / x, y, r (the burst) | thrower's side and watchers / everyone |
+| `javelin_launch` / `javelin_impact` | x, y, side, id, tgt, tx, ty, t1 / x, y, r, x0, y0, miss | launcher's side and watchers / everyone |
+| `mortar_impact` / `gun_burst` | x, y, caliber (60, 120 / 30 for the Apache), r | everyone |
+| `smoke` | x, y, t0, kind (`grenade` / `mortar`) | everyone |
+| `contact` | side (of the element spotted), name, id, x, y. First sighting only | the side that saw it |
+| `sighted` / `lost_contact` | side, id (x, y): back in view / out of view | the side that saw it |
+| `garrison_enter` / `garrison_leave` | id, side, building | own side and watchers |
+| `morale_break` / `rally` / `withdraw` / `destroyed` | id, side | own side and watchers |
+| `support_arrive` | key, side, x, y | the requesting side |
+| `radio` | text, kind (colour class), to (side) | `to` only |
+| `objective` | id, holder (when it changes, end of turn) | everyone |
+| `turn` / `end` | turn / the result (winner, casualties) | everyone |
+
+### Per-side views
+
+`viewFor(S, side, events)` is all a player may know, and all a server should send: its own elements in full (minus
+what the enemy knows about them); enemy elements it sees now (positions, soldiers, state), or has seen before (only
+the last-seen position and turn), never any it has not seen; smoke; casualties it saw; its own missions, rounds and
+missiles; objective holders (public, as in the single-player game); and the events it may see. A Node test checks
+that a hidden enemy's position never appears in the other side's view.
+
 ## Roadmap
 
 1. Prototype: movement, line of sight, fog of war. **Done.**
 2. Infantry combat: full IBCT platoon (3 rifle squads, weapons squad with 2 M240 and 2 Javelin teams, PL and PSG), all orders. **Done** (weapons squad: PR for #2/#3; garrisons: PR for #4).
-3. Multiplayer: server, WEGO turns, live and async play, invite links.
+3. Multiplayer: server, WEGO turns, live and async play, invite links. Server-ready simulation (#9) done.
 4. Command points and support. **Prototype done** (player side; the enemy does not spend points yet).
 5. Vehicles (SBCT Strykers, ABCT Bradleys) and brigade choice with perks.
 6. Maps, polish, app stores.
