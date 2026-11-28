@@ -121,6 +121,9 @@ test('garrisons fire from the building at targets they can see from its walls', 
 
 test('counters: grenades and Javelins still hurt a garrisoned enemy', async ({ page }) => {
   const g = await openGame(page, { seed: 5 });
+  // reset after seeding: the page-load reset drew the soldiers' fire cooldowns from unseeded randomness, which made
+  // this test fail about 1 run in 15
+  await page.evaluate(() => { window.__pc.seed(5); window.__pc.reset(); window.__pc.seed(5); });
   // grenades: 1st Squad assaults from 26 m south of E5's house (between it and the outpost wall), no rifle fire
   await place(page, '1', 617, 518);
   const n = await page.evaluate(() => {

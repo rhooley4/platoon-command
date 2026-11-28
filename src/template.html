@@ -15,9 +15,9 @@
 
 <div class="top">
   <div class="pill" id="turn">Turn <b>1</b> · Planning</div>
-  <div class="grow"></div>
   <div class="pill" id="contacts">Contacts 0/5</div>
-  <button class="pill help-btn" id="helpBtn" aria-label="How to play">?</button>
+  <button class="pill icon-btn" id="sndBtn" aria-label="Mute sound" aria-pressed="false"></button>
+  <button class="pill icon-btn help-btn" id="helpBtn" aria-label="How to play">?</button>
 </div>
 <div id="feed" aria-live="polite"></div>
 <div class="toast" id="toast" role="status"></div>
@@ -70,6 +70,7 @@
       <span><i class="sw" style="background:#6b6a5a"></i>Seen before</span>
       <span><i class="sw" style="background:#d6cfae"></i>In view now</span>
     </div>
+    <div class="snd-set"><label for="sndVol">Sound volume</label><input type="range" id="sndVol" min="0" max="100" step="5" value="80"><button id="sndVoice" aria-pressed="false">Radio voice: off</button></div>
     <div class="row"><button id="restart">Restart</button><button class="go" id="start">START</button></div>
   </div>
 </div>
