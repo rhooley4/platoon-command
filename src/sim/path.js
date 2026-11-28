@@ -1,20 +1,23 @@
-// ---------- pathfinding ----------
-function blocked(a, b) { const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy); for (let d = 0; d <= L; d += 2) { const c = cell(a.x + dx * d / L, a.y + dy * d / L); if (c === 2 || c === 4 || c < 0) return true; } return false; }
-function lineClear(a, b) {
-  const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy);
+// Pathfinding: straight-line blocking, A* on the 4 m terrain grid, nearest open ground, building doors.
+import { G, GS } from './config.js';
+import { cell, walk, gc, nearWall, bCentre } from './terrain.js';
+import * as dm from './dmath.js';
+export function blocked(a, b) { const dx = b.x - a.x, dy = b.y - a.y, L = dm.hypot(dx, dy); for (let d = 0; d <= L; d += 2) { const c = cell(a.x + dx * d / L, a.y + dy * d / L); if (c === 2 || c === 4 || c < 0) return true; } return false; }
+export function lineClear(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, L = dm.hypot(dx, dy);
   for (let d = 4; d <= L - 4; d += 2) { const x = a.x + dx * d / L, y = a.y + dy * d / L; if (cell(x, y) < 0 || nearWall(x, y)) return false; }
   return !blocked(a, b);
 }
-function snapOpen(p) {
+export function snapOpen(p) {
   const cx = gc(p.x), cy = gc(p.y);
   for (let r = 0; r < 20; r++) { let best = null, bd = 1e9;
     for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
       if (x < 0 || y < 0 || x >= G || y >= G || walk[y * G + x]) continue;
-      const wx = x * GS + 2, wy = y * GS + 2, d = Math.hypot(wx - p.x, wy - p.y); if (d < bd) { bd = d; best = { x: wx, y: wy }; } }
+      const wx = x * GS + 2, wy = y * GS + 2, d = dm.hypot(wx - p.x, wy - p.y); if (d < bd) { bd = d; best = { x: wx, y: wy }; } }
     if (best) return best; }
   return null;
 }
-function astar(a, b) {
+export function astar(a, b) {
   const s = gc(a.y) * G + gc(a.x), goal = gc(b.y) * G + gc(b.x), gx = goal % G, gy = goal / G | 0;
   const gS = new Float32Array(G * G).fill(Infinity), from = new Int32Array(G * G).fill(-1), done = new Uint8Array(G * G);
   const heap = [], push = (n, f) => { heap.push([f, n]); let i = heap.length - 1; while (i > 0) { const q = (i - 1) >> 1; if (heap[q][0] <= heap[i][0]) break; [heap[q], heap[i]] = [heap[i], heap[q]]; i = q; } };
@@ -40,10 +43,11 @@ function astar(a, b) {
   return out;
 }
 // The way into and out of a building: the nearest open ground to its centre.
+// door cache: a pure function of the map, so sharing it between games is safe
 const doors = [];
-const doorOf = i => doors[i] || (doors[i] = snapOpen(bCentre(i)));
+export const doorOf = i => doors[i] || (doors[i] = snapOpen(bCentre(i)));
 // A route for an element to p: a garrison first steps out of its building's door.
-function routeFrom(el, p) {
+export function routeFrom(el, p) {
   if (el.garrison == null) return astar(el, p);
   const d = doorOf(el.garrison), r = astar(d, p);
   return r ? [d, ...r] : null;
