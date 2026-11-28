@@ -71,6 +71,7 @@ const enemyDefs = [
 // the leg settings an order stamps on route points: { order, pace, mv, roe, rate }
 const legOf = o => { const O = ORDERS[o]; return { order: o, pace: O.pace, mv: O.mv, roe: O.roe, rate: O.rate }; };
 let teams, enemies, turn, phase, simT, clock, sel, tracers, dead, over;
+let cp = 0, missions = [], used = {}, shells = []; // command points, planned/active support missions, missions used per kind, rounds in the air
 
 const cv = document.getElementById('map'), ctx = cv.getContext('2d');
 const terrain = document.createElement('canvas'); terrain.width = terrain.height = M * PX;
@@ -89,6 +90,7 @@ function reset() {
     return e;
   });
   turn = 1; phase = 'plan'; simT = 0; clock = 0; sel = null; tracers = []; dead = []; over = false; smokes = []; blasts = []; nades = []; missiles = []; trails = []; tool = null; details = false;
+  cp = CP_START; missions = []; used = {}; shells = []; supTool = null; supLine = null; supOpen = false;
   explored.getContext('2d').clearRect(0, 0, explored.width, explored.height);
   document.getElementById('feed').innerHTML = '';
   fit(); cam.x = 210; cam.y = 860 + 90 / cam.s; fogDirty = true; ui();

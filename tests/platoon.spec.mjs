@@ -162,7 +162,7 @@ test('tray fits a 390 px phone: by default only the cards and END TURN, at most 
   const r = await measureTray(page);
   trayRules(r);
   expect(r.height).toBeLessThanOrEqual(150); // was 246 px before the streamlined orders
-  expect(r.buttons.map(b => b.t)).toEqual(['1st9/9Calm', '2nd9/9Calm', '3rd9/9Calm', 'Wpn9/9Calm', 'HQ4/4Calm', 'END TURN']);
+  expect(r.buttons.map(b => b.t)).toEqual(['1st9/9Calm', '2nd9/9Calm', '3rd9/9Calm', 'Wpn9/9Calm', 'HQ4/4Calm', 'SupportCP 2', 'END TURN']);
   g.check();
 });
 

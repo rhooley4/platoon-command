@@ -31,7 +31,13 @@
   <div class="acts" id="acts" role="group" aria-label="Squad actions" hidden>
     <button id="hold">Hold</button><button id="clear" hidden>Clear</button><button class="retreat" id="retreat">Retreat</button><button id="smoke">Smoke</button><button id="more" aria-label="Details: pace, movement, fire and rate">Details</button>
   </div>
+  <button class="sup" id="supBtn" aria-label="Support: mortars, resupply, drone, helicopter">Support<small id="cpTxt">CP 2</small></button>
   <button class="go" id="go">END TURN</button>
+</div>
+<div class="sheet" id="supSheet" role="dialog" aria-label="Support" hidden>
+  <div class="sh-head"><b id="supTitle">Support</b><button id="supDone">Done</button></div>
+  <div id="supRows"></div>
+  <p class="hint" id="supNote"></p>
 </div>
 <div class="sheet" id="sheet" role="dialog" aria-label="Order details" hidden>
   <div class="sh-head"><b id="shTitle">Details</b><button id="shDone">Done</button></div>
@@ -50,8 +56,9 @@
       <li><b>Queue legs.</b> Drag from the end of a route to add a leg; the order you pick sets the last leg. Rush across the open, then Sneak into the woods.</li>
       <li><b>Suppress</b>: tap a spotted enemy. The squad stays put and pins it with fire so others can move. Tap it again to stop.</li>
       <li><b>Squads handle the small stuff.</b> They pick their rate of fire, conserve ammo when low, and pop smoke when caught in the open under fire. <b>Smoke</b> by hand: tap Smoke, then a spot within 40 m. <b>Details</b> holds the individual settings for experts.</li>
-      <li><b>Weapons Squad.</b> Its machine guns need about 5 s to set up after stopping (<b>SETTING UP</b> on the marker), never fire on the move, and fire only inside their arc: the sector of fire if set, else the way the squad last moved. Its Javelins (4 missiles) fire on their own at enemies behind walls or in buildings, 65 m to 2 km; tap an enemy to make it their target.</li>
+      <li><b>Weapons Squad.</b> Its machine guns need about 5 s to set up after stopping (<b>SETTING UP</b> on the marker), never fire on the move, and fire only inside their arc: the sector of fire if set, else the way the squad last moved. Its Javelins (4 missiles, 65 m to 2 km) fire only when you order it: tap a spotted enemy with the Weapons Squad selected. Best against enemies behind walls or in buildings.</li>
       <li><b>Buildings.</b> End a route on a building to enter it (ENTER on the map): heavy cover on every side, fire from its windows, one squad per building (selecting a squad shows each building's room). Any new route leaves it. Enemies garrison houses too: grenades, Javelins and machine-gun fire still work on them.</li>
+      <li><b>Support.</b> You earn command points (CP) every turn: 2, +1 per objective held (A Kalden, B Treeline: more of your unbroken men within 50 m than the enemy's), +1 while the platoon leader lives. Spend them with <b>Support</b> (bottom bar, nothing selected): 60mm mortars and smoke, resupply and casualty evacuation for a squad near the HQ or RP, 120mm mortars and a Raven drone next turn, one Apache gun run. Fire arrives late, scatters and can hit your own men.</li>
       <li><b>Sector of fire</b>: press and hold a route's end (or the squad) and drag to aim. <b>Line of sight</b>: press and hold empty ground.</li>
       <li><b>Cover is directional.</b> Walls and buildings protect only from fire on their far side, so flank. Shields rate cover against the nearest known enemy: <b style="color:#7cc576">green</b> heavy, <b style="color:#e8c547">yellow</b> light, <b style="color:#ff8a7e">red</b> none.</li>
       <li><b>Retreat</b> sprints back to the rally point (RP): can't fire, half as likely to be hit, arrives calm.</li>

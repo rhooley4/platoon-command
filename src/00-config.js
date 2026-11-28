@@ -50,7 +50,34 @@ const AUTO_SMOKE_GAP = 30, UNDER_FIRE = 2;
 // from it; effect within 10 m, ignoring cover. Count per element is data (ELEMENT_TYPES.grenades).
 const NADE = { range: 30, radius: 10, p: 0.5, sup: 30, gap: 4, fuse: 1.5 };
 const ROE_TXT = { free: 'Fire at will', ret: 'Return fire', hold: 'Hold fire' }, RATE_TXT = { auto: 'Auto', sustained: 'Sustained', rapid: 'Rapid', aimed: 'Aimed' };
-let lastGesture = null, lastTapTeam = null;
+let lastGesture = null, lastTapTeam = null, supTool = null, supLine = null, supOpen = false;
 let smokes = [], blasts = [], nades = [], missiles = [], trails = [], tool = null, details = false, holdTimer = null, sectorPrev = null;
 const smokeR = k => 20 * Math.min(1, (clock - k.t0) / 6), smokeFade = k => Math.max(0, Math.min(1, (k.t0 + k.dur - clock) / 15));
 const smokeAt = (x, y) => { for (const k of smokes) if (clock >= k.t0 && smokeFade(k) > 0.3 && smokeR(k) > 6 && Math.hypot(x - k.x, y - k.y) < smokeR(k)) return true; return false; };
+// ---------- command points and support (docs/design.md: "stretched but not crazy": delayed, limited, counterable) ----------
+// Points: start with CP_START; at the end of every turn earn CP_BASE, +CP_OBJ per objective held, +CP_PL while the
+// platoon leader is alive. Game rules (no doctrine source).
+const CP_START = 2, CP_BASE = 2, CP_OBJ = 1, CP_PL = 1;
+// Support menu, by tier. cost in CP; limit = missions per match; delay = game seconds from the end of planning until
+// it arrives (a turn is 60 s: 20 = a third into the coming turn, 80 = a third into the turn after, 59.5 = the end of the
+// coming turn); target: 'point' (tap the map), 'squad' (tap a squad near the HQ or the RP), 'line' (two taps).
+// Mortars: the IBCT rifle company has a 60mm section (M224) and the battalion a 120mm platoon (M120/M121)
+// (ATP 3-21.10, ATP 3-21.90 / FM 3-22.90). Commonly published casualty radii: 60mm HE (M720) ~27 m, 120mm HE (M934)
+// ~75 m; first rounds fired without adjustment land with tens of metres of dispersion. Game numbers below are tuned
+// for the 1 km map: casualty chance r.p at the burst falling to 0 at r.radius, scatter = s.d. of each round's offset (m).
+// Overhead fire partly ignores directional cover (heavy x0.6, light x0.85); a garrison takes x0.35.
+// Raven (RQ-11B): hand-launched SUAS of the battalion, ~10 km range (public Army fact sheet): one pass reveals enemies
+// within 250 m of the aim point for a turn. AH-64 Apache (brigade aviation, M230 30mm): one gun run per match along a
+// line you draw (at most 400 m).
+const SUPPORT = {
+  mortar60: { tier: 'Company', name: '60mm HE', cost: 3, limit: 4, delay: 20, target: 'point', rounds: 6, gap: 2, scatter: 22, radius: 20, p: 0.35, sup: 45, supR: 40 },
+  smoke60:  { tier: 'Company', name: '60mm smoke', cost: 2, limit: 3, delay: 20, target: 'point', rounds: 4, gap: 1.5, scatter: 18 },
+  resupply: { tier: 'Company', name: 'Resupply', cost: 2, limit: 3, delay: 59.5, target: 'squad', near: 50 },
+  casevac:  { tier: 'Company', name: 'Casevac', cost: 1, limit: 3, delay: 59.5, target: 'squad', near: 50, mor: 15 },
+  mortar120: { tier: 'Battalion', name: '120mm HE', cost: 5, limit: 2, delay: 80, target: 'point', rounds: 4, gap: 3, scatter: 28, radius: 40, p: 0.6, sup: 70, supR: 75 },
+  raven:    { tier: 'Battalion', name: 'Raven pass', cost: 3, limit: 2, delay: 59.5, target: 'point', reveal: 250, dur: 61 },
+  apache:   { tier: 'Brigade', name: 'AH-64 gun run', cost: 8, limit: 1, delay: 140, target: 'line', maxLen: 400, bursts: 8, gap: 0.5, radius: 12, p: 0.45, sup: 80, supR: 25 }
+};
+const SUP_COVER = { heavy: 0.6, light: 0.85, none: 1 }, SUP_GARRISON = 0.35;
+// Objectives: held by the side with more unbroken soldiers within OBJ_R metres (a tie, including nobody, holds nothing).
+const OBJ_R = 50;

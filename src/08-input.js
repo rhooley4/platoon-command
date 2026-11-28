@@ -43,15 +43,15 @@ function enterPoint(t, bi) {
 }
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (details) { details = false; ui(); }
+  if (details || supOpen) { details = false; supOpen = false; ui(); }
   if (ptrs.size === 1) {
     start = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; moved = false; clearTimeout(holdTimer);
-    const t = phase === 'plan' && !tool ? teamAt(e.clientX, e.clientY) : null; let dest = null;
+    const t = phase === 'plan' && !tool && !supTool ? teamAt(e.clientX, e.clientY) : null; let dest = null;
     if (!t && phase === 'plan' && !tool && usable(sel) && sel.path.length) { const end = sel.path[sel.path.length - 1], [ex, ey] = toS(end.x, end.y); if (Math.hypot(e.clientX - ex, e.clientY - ey) < 28) dest = sel; }
     if (t) { if (t !== sel) tool = null; sel = t; ui(); mode = usable(t) ? 'route' : 'pan'; routeTeam = t; }
     else if (dest) { mode = 'extend'; routeTeam = dest; }
     else mode = 'pan';
-    if (!t && !dest && phase === 'plan' && !tool) holdTimer = setTimeout(() => {
+    if (!t && !dest && phase === 'plan' && !tool && !supTool) holdTimer = setTimeout(() => {
       if (moved || ptrs.size !== 1) return;
       mode = 'los'; const [wx, wy] = toW(start.x, start.y); losPrev = { x: wx, y: wy };
       try { navigator.vibrate && navigator.vibrate(12); } catch (_) {}
@@ -106,7 +106,8 @@ const up = e => {
     const [wx, wy] = toW(e.clientX, e.clientY); if (cell(wx, wy) === 2) enterPoint(routeTeam, buildingAt(wx, wy)); // drag ends on a building: enter it
     routeDrag = false; ui(); revealRouteEnd(routeTeam);
   }
-  if (mode === 'pan' && !moved && phase === 'plan' && usable(sel)) {
+  if (mode === 'pan' && !moved && phase === 'plan' && supTool) { supportTap(e.clientX, e.clientY); ui(); }
+  else if (mode === 'pan' && !moved && phase === 'plan' && usable(sel)) {
     const [wx, wy] = toW(e.clientX, e.clientY), foe = tool ? null : enemyAt(e.clientX, e.clientY);
     if (foe) { suppressEnemy(sel, foe); ui(); }
     else if (wx >= 0 && wy >= 0 && wx <= M && wy <= M) {
