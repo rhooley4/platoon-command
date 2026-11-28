@@ -86,7 +86,7 @@ export function rateFor(el, d, w, am) {
 export function fireStep(S, el, dt) {
   if (el.dead || el.broken || el.retreat) return;
   let tgt = null, area = null;
-  if (el.side === 'blue' && el.mode === 'suppress' && el.supp && losEl(S, el, el.supp, 14)) area = el.supp;
+  if (el.mode === 'suppress' && el.supp && losEl(S, el, el.supp, 14)) area = el.supp; // either side (the AI orders suppression too)
   else tgt = pickTarget(S, el);
   if (el.side === 'red' && tgt && !el.engaged) {
     if (dist(el, tgt) <= el.ambush || el.sup > 5) { el.engaged = true; if (el.seen) say(S, `${cap(el.name)} opens fire`, 'red'); }
@@ -205,7 +205,7 @@ export function throwSmoke(S, t, x, y, why) {
   if (d > 40) { x = t.x + (x - t.x) * 40 / d; y = t.y + (y - t.y) * 40 / d; }
   S.smokes.push({ x, y, t0: S.clock + 2, dur: 90, seed: rand(S) * 6 }); t.smokes--;
   emit(S, 'smoke', { x, y, t0: S.clock + 2, kind: 'grenade', id: t.id, side: t.side }, ALL);
-  say(S, `${t.name} pops smoke${why || ''}`, 'blue');
+  say(S, `${t.name} pops smoke${why || ''}`, 'blue', t.side); // the thrower's own radio (the cloud itself is public)
 }
 // the enemy a squad would screen itself from: the nearest known enemy that fired recently, else the nearest known one
 export function knownShooter(S, t) {
@@ -292,7 +292,7 @@ export function step(S, dt) {
   S.clock += dt;
   supportStep(S);
   const teams = els(S, 'blue'), enemies = els(S, 'red');
-  for (const t of teams) if (t.smokePlan && !t.dead && S.simT >= 2) { throwSmoke(S, t, t.smokePlan.x, t.smokePlan.y); t.smokePlan = null; }
+  for (const t of [...teams, ...enemies]) if (t.smokePlan && !t.dead && S.simT >= 2) { throwSmoke(S, t, t.smokePlan.x, t.smokePlan.y); t.smokePlan = null; } // planned smoke, either side
   for (const t of teams) { autoSmoke(S, t); grenadeStep(S, t); javelinStep(S, t); }
   for (const n of S.nades.filter(n => S.clock >= n.t0)) burst(S, n);
   S.nades = S.nades.filter(n => S.clock < n.t0);

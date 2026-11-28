@@ -80,8 +80,9 @@ Implemented:
 - **Command tray:** by default only one compact card per element (five across a phone: tag, strength and wounded, state, ammo and morale bars, a dot when it has orders), a hint and END TURN (about 120 px tall). Selecting a squad adds its actions left of END TURN (Hold or Clear, Retreat, Smoke, Details) and the hint moves on top; with a route, the order bar (five presets) slides in above the cards. Tap the selected card again to deselect. After a route is drawn the map pans so its end stays above the tray.
 - **Map markers:** tagged 1st, 2nd, 3rd, Wpn, HQ. The weapons squad's gun arc is drawn as a faint orange wedge when it has no sector. Overlapping markers (zoomed out) are spread apart with a leader line; a tap picks the nearest marker.
 - **Sound (`src/client/audio.js`, client only):** all synthesized with Web Audio, no files. Weapon reports by type (M4/AK cracks, M249/RPK and M240/PKM bursts), friendly and enemy subtly different, quieter and duller with distance from the view centre and when zoomed out (a shooter the side cannot see is heard as a distant, unplaced report); grenade, Javelin launch and impact, 60mm and 120mm mortar, 30mm gun run, smoke hiss; a squelch and beeps for important radio messages (contact, man down, broken, rallied, support arriving); wind and birds while planning, ducked during the turn; button ticks and an END TURN cue. At most 12 voices at once; rapid shots merge. Speaker toggle in the top bar (remembered); volume and an optional radio voice (speech, off by default) in the help card. Starts on the first tap. Driven only by sim events; never touches the sim's RNG.
+- **Enemy AI (issue #6):** the defenders reposition when flanked or kept under fire (under smoke), support each other with suppressive fire, counterattack a broken or pinned attacker near an objective and then return, pull a badly hurt element back to a rear position, and the reserve garrisons a village house. Easy / Normal / Hard on the help card. See "The AI side" below.
 - **Win/loss:** win when every enemy element is destroyed or has withdrawn; lose when every friendly element is destroyed or broken.
-- **Balance guards (seeded tests):** a three-squad frontal rush on the village fails (not cleared, at least 25% killed; 14–24 of 27 KIA with E5 garrisoning the village south house; the weapons squad's Javelins only fire when ordered); suppressing the village wall position from the west woods while a second squad works onto its open west flank destroys it at low cost.
+- **Balance guards (seeded tests, enemy AI at Normal, planning every turn):** a three-squad frontal rush on the village fails (not cleared, at least 25% killed; 5–27 of 27 KIA, 7 of 8 seeds costly); suppressing the village wall position from the west woods while a second squad works onto its open west flank destroys it at low cost in at least half the seeds (4 of 8 at Normal: the defender now shifts when flanked); re-aiming that suppression and assault each turn at where it was last seen, with the weapons squad (guns and Javelins) in the base of fire, wins 6 of 8.
 
 ## Architecture (issue #9)
 
@@ -100,9 +101,26 @@ future authoritative server). **`src/client/`** draws, takes input and runs the 
 - **Turns.** `resolveTurn(S, { blue, red })` applies both sides' orders and runs 60 s in 600 ticks of 0.1 s, spotting
   every 0.5 s and at the end, then ends the turn (command points, next turn). The game ends as soon as a side has won.
   The local client runs the same turn tick by tick (`startTurn`, `tickTurn`), paced in real time (6x).
-- **The AI side.** `aiOrders(S, 'red')` gives the enemy's orders: none; the defenders hold and fight by their built-in
-  rules (ambush range, return fire, break, withdraw). Combat rules are still blue/red-asymmetric (player squads use
-  orders and postures, the AI ambush rules); making both sides playable is part of #10.
+- **The AI side** (`src/sim/ai.js`, issue #6). `aiOrders(S, side)` plans the computer side's turn as a standard order
+  set (routes with order presets, suppress targets, smoke), built only from `viewFor(S, side)` plus its own memory of
+  earlier views (`S.sides[side].ai`): never from enemies it has not seen. Enemy stress comes from what it observes
+  (suppression, broken), not `view.state`, which also reflects the other side's drafted Assault or Retreat while it
+  plans. Chance and position noise use `rand(S)`; a second call in the same planning phase returns the same orders.
+  Defensive doctrine (ATP 3-21.8, the defense), per turn: a badly hurt element (half its men, or morale under 35)
+  withdraws to a rear position; one suppressed for a sustained time, or flanked (a known enemy sees it where half its
+  men have no cover), shifts to its best alternate position (`DEFENCE`: alternates and rear positions per element,
+  buildings among them), under smoke when under fire, by a route that never closes on a known enemy; a neighbour that
+  can see the attacker of an element under fire suppresses it; a fresh element counterattacks (Assault) a broken,
+  pinned or half-destroyed attacker near an objective, for a turn or two, then returns to its position; the reserve
+  (E3) occupies a key village building once the enemy closes in. It tells the player its intent on the radio
+  ("Enemy rifle squad shifting to the house behind the wall"), only for elements the player sees, at most two lines a
+  turn. Difficulty (`AI_LEVELS`, picked on the help card, default Normal; `setDifficulty`): Easy reacts after two
+  turns of pressure, rarely repositions or supports, never counterattacks or garrisons, knows positions to ±25 m and
+  only what it sees now (close to the old static defence); Normal reacts after a turn (at once to heavy fire),
+  remembers contacts for 60 s, ±8 m; Hard reacts at once, always acts, exact positions, 120 s memory. Combat rules are
+  still partly asymmetric (red ignores per-leg settings, fire posture and grenades; ambush range and break/withdraw
+  are built in), so the AI sets the standing order and pace; it does not use Retreat (its route goes to blue's rally
+  point) or support yet. Making both sides playable is #10.
 
 ### Orders (one order set per side per turn, JSON)
 
@@ -144,7 +162,7 @@ add new ones, don't rename.
 | `garrison_enter` / `garrison_leave` | id, side, building | own side and watchers |
 | `morale_break` / `rally` / `withdraw` / `destroyed` | id, side | own side and watchers |
 | `support_arrive` | key, side, x, y | the requesting side |
-| `radio` | text, kind (colour class), to (side) | `to` only |
+| `radio` | text, kind (colour class), to (side). Also the enemy AI's intent ("Enemy … shifting to …"), only about elements `to` sees | `to` only |
 | `objective` | id, holder (when it changes, end of turn) | everyone |
 | `turn` / `end` | turn / the result (winner, casualties) | everyone |
 

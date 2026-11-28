@@ -3,6 +3,7 @@
 export const app = {
   S: null,           // the sim state (src/sim/state.js)
   side: 'blue',      // the side this client plays
+  difficulty: 'normal', // the computer opponent's level (AI_LEVELS in src/sim/ai.js), chosen on the help card
   sel: null, tool: null, details: false,           // selected element; 'smoke' aiming; Details sheet open
   supTool: null, supLine: null, supOpen: false,     // support aiming (SUPPORT key), Apache run start, support sheet
   sectorPrev: null, losPrev: null, routeTeam: null, // press-and-hold previews; the element a gesture works on
