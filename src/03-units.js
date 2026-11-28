@@ -23,12 +23,14 @@ function mkEl(o, wpns, form) { // form: a FORMS key
 // Design decision: the smallest element the player commands is the squad (docs/design.md).
 const ELEMENT_TYPES = {
   // 9-man rifle squad: squad leader + Alpha team (TL, GRN, AR, RFL) + Bravo team (TL, GRN, AR, RFL)
-  rifleSquad: { kind: 'Rifle squad', form: 'squad', smokes: 4,
+  // grenades: hand grenades the element throws on its own when assaulting (one each for the two team leaders and
+  // two grenadiers; a game abstraction of the squad's basic load)
+  rifleSquad: { kind: 'Rifle squad', form: 'squad', smokes: 4, grenades: 4,
     roles: ['SL', 'TL', 'GRN', 'AR', 'RFL', 'TL', 'GRN', 'AR', 'RFL'],
     teams: ['', 'A', 'A', 'A', 'A', 'B', 'B', 'B', 'B'],
     wpns: ['M4', 'M4', 'M4', 'M249', 'M4', 'M4', 'M4', 'M249', 'M4'] },
   // platoon headquarters: PL, RTO, PSG and the combat medic attached from the company
-  platoonHq: { kind: 'Platoon HQ', form: 'hq', smokes: 2,
+  platoonHq: { kind: 'Platoon HQ', form: 'hq', smokes: 2, grenades: 2,
     roles: ['PL', 'RTO', 'PSG', 'MED'], teams: ['', '', '', ''],
     wpns: ['M4', 'M4', 'M4', 'M4'] }
 };
@@ -49,6 +51,8 @@ const enemyDefs = [
   { id: 'E4', x: 624, y: 517, h: Math.PI / 2, form: 'line', label: 'OP', name: 'enemy outpost', where: 'village, south wall', ambush: 200, wpns: ['AK','RPK','AK'] },
   { id: 'E5', x: 707, y: 508, h: Math.PI / 2, form: 'line', label: 'SQUAD', name: 'enemy rifle squad', where: 'east houses', ambush: 250, wpns: ['AK','RPK','AK','AK','AK','RPK','AK'] }
 ];
+// the leg settings an order stamps on route points: { order, pace, mv, roe, rate }
+const legOf = o => { const O = ORDERS[o]; return { order: o, pace: O.pace, mv: O.mv, roe: O.roe, rate: O.rate }; };
 let teams, enemies, turn, phase, simT, clock, sel, tracers, dead, over;
 
 const cv = document.getElementById('map'), ctx = cv.getContext('2d');
@@ -59,9 +63,9 @@ let W = 0, H = 0, dpr = 1, fogDirty = true, minS = 0.3;
 const cam = { x: 330, y: 700, s: 1 };
 
 function reset() {
-  teams = PLATOON.map(d => { const ty = ELEMENT_TYPES[d.type], el = mkEl({ side: 'blue', ...d, kind: ty.kind, smokes: ty.smokes }, ty.wpns, ty.form); el.soldiers.forEach((s, i) => { s.role = ty.roles[i]; s.team = ty.teams[i]; }); return el; });
+  teams = PLATOON.map(d => { const ty = ELEMENT_TYPES[d.type], el = mkEl({ side: 'blue', ...d, kind: ty.kind, smokes: ty.smokes, grenades: ty.grenades, order: 'advance', ...legOf('advance'), autoSmokeT: -99, nadeT: -99 }, ty.wpns, ty.form); el.soldiers.forEach((s, i) => { s.role = ty.roles[i]; s.team = ty.teams[i]; }); return el; });
   enemies = enemyDefs.map(d => ({ ...mkEl({ side: 'red', ...d }, d.wpns, d.form), seen: false, spotted: false, last: 0, engaged: false }));
-  turn = 1; phase = 'plan'; simT = 0; clock = 0; sel = teams[0]; tracers = []; dead = []; over = false; smokes = []; tool = null;
+  turn = 1; phase = 'plan'; simT = 0; clock = 0; sel = null; tracers = []; dead = []; over = false; smokes = []; blasts = []; nades = []; tool = null; details = false;
   explored.getContext('2d').clearRect(0, 0, explored.width, explored.height);
   document.getElementById('feed').innerHTML = '';
   fit(); cam.x = 210; cam.y = 860 + 90 / cam.s; fogDirty = true; ui();

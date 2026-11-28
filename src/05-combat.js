@@ -46,6 +46,16 @@ function pickTarget(el) {
   }
   return best;
 }
+// Rate of fire is automatic unless the order fixes it (Assault rapid, Hold aimed) or the expert sheet set one.
+// Low ammo always wins: below 25% of the basic load the squad conserves with aimed fire.
+function rateFor(el, d, w, am) {
+  if (el.side !== 'blue') return 'sustained';
+  if ((am ?? teamAmmo(el)) < CONSERVE) return 'aimed';
+  if (el.rate && el.rate !== 'auto') return el.rate;
+  if (el.mode === 'suppress' || el.mv === 'assault') return 'rapid';
+  if (d > AIMED_FRAC * WPN[w].r) return 'aimed';
+  return 'sustained';
+}
 function fireStep(el, dt) {
   if (el.dead || el.broken || el.retreat) return;
   let tgt = null, area = null;
@@ -63,15 +73,15 @@ function fireStep(el, dt) {
     else if (el.roe === 'hold' && dist(el, tgt) > 100) tgt = null;
   }
   if (!tgt && !area) return;
-  const RT = el.side === 'blue' ? RATE[el.rate] : RATE.sustained;
-  const rateMul = (el.sup > 75 ? 0.5 : 1) * RT.r;
+  const aim = area || tgt, am = el.side === 'blue' ? teamAmmo(el) : 1;
+  el.rateNow = rateFor(el, dist(el, aim), 'M4', am);
   for (const s of el.soldiers) {
     if (s.st === 'k') continue;
-    s.cd -= dt * rateMul * (s.st === 'w' ? 0.5 : 1);
+    const d = dist(s, aim), RT = RATE[rateFor(el, d, s.w, am)];
+    s.cd -= dt * (el.sup > 75 ? 0.5 : 1) * RT.r * (s.st === 'w' ? 0.5 : 1);
     if (s.cd > 0) continue;
     if (s.ammo <= 0) { s.cd = 1; continue; }
     const w = WPN[s.w]; s.cd = (0.7 + rand() * 0.6) / w.rate;
-    const aim = area || tgt, d = dist(s, aim);
     if (d > w.r) continue;
     el.lastFire = clock; s.ammo -= ROUNDS[s.w] || 0;
     if (rand() < 0.5) addTracer(s, aim, el.side === 'blue' ? '#ffe27a' : '#ff6a4d');
@@ -112,7 +122,8 @@ function moraleStep(el, dt) {
 function moveStep(el, dt) {
   if (el.dead) return;
   const st = stateOf(el); let left = 0;
-  if (el.side === 'blue' && !el.retreat && !el.broken && el.path.length && el.path[0].pace) { el.pace = el.path[0].pace; el.mv = el.path[0].mv || el.mv; }
+  // each route point carries its leg's order and settings: the element takes them on as it walks the leg
+  if (el.side === 'blue' && !el.retreat && !el.broken && el.path.length && el.path[0].pace) { const p = el.path[0]; for (const k of LEG_KEYS) if (p[k]) el[k] = p[k]; if (p.order) el.order = p.order; }
   const wounded = el.soldiers.filter(s => s.st === 'w').length, wf = wounded * 4 / el.soldiers.length; // wounded, in 4-man-team equivalents
   if (el.retreat) left = SPEED.rush * dt * Math.max(0.5, 1 - 0.15 * wf);
   else if (st !== 'pin' && el.mode === 'move') {
@@ -138,13 +149,59 @@ function moveStep(el, dt) {
     s.x = nx; s.y = ny;
   });
 }
+// throw a smoke grenade toward (x, y), at most 40 m; the cloud builds 2 s later and lasts ~90 s
+function throwSmoke(t, x, y, why) {
+  const d = Math.hypot(x - t.x, y - t.y);
+  if (d > 40) { x = t.x + (x - t.x) * 40 / d; y = t.y + (y - t.y) * 40 / d; }
+  smokes.push({ x, y, t0: clock + 2, dur: 90, seed: rand() * 6 }); t.smokes--; log(`${t.name} pops smoke${why || ''}`, 'blue');
+}
+// the enemy a squad would screen itself from: the nearest known enemy that fired recently, else the nearest known one
+function knownShooter(t) {
+  let best = null, bd = 1e9;
+  for (const e of enemies) { if (e.dead || !e.spotted) continue; const d = dist(t, e) - (fired(e) ? 1e4 : 0); if (d < bd) { bd = d; best = e; } }
+  return best;
+}
+// Automatic smoke: a squad on a Rush or Advance leg, caught in the open (no cover from the shooter) while taking fire,
+// screens itself once, toward the shooter, if it has smoke left; then not again for 30 s.
+function autoSmoke(t) {
+  if (t.dead || t.broken || t.retreat || t.smokes <= 0 || !t.path.length || t.mode !== 'move') return false;
+  if (t.order !== 'rush' && t.order !== 'advance') return false;
+  if (clock - t.lastIn > UNDER_FIRE || clock - t.autoSmokeT < AUTO_SMOKE_GAP) return false;
+  const e = knownShooter(t); if (!e || coverFrom(t, e) !== 'none') return false;
+  t.autoSmokeT = clock; throwSmoke(t, e.x, e.y, ' to cover the move'); return true;
+}
+// Hand grenades: an assaulting element throws at an enemy element within 30 m that has heavy cover from it.
+// One grenade every 4 s per element, until its grenades run out. The burst lands near a random enemy soldier
+// (up to 4 m off) after a short fuse and hits everyone within 10 m regardless of cover.
+function grenadeStep(t) {
+  if (t.dead || t.broken || t.retreat || t.mv !== 'assault' || !(t.grenades > 0) || clock - t.nadeT < NADE.gap || stateOf(t) === 'pin') return;
+  let tgt = null, bd = NADE.range;
+  for (const e of enemies) { if (e.dead || !e.spotted) continue; const d = dist(t, e); if (d <= bd && coverFrom(e, t) === 'heavy') { bd = d; tgt = e; } }
+  if (!tgt) return;
+  const vs = alive(tgt), v = vs[rand() * vs.length | 0], a = rand() * Math.PI * 2, off = rand() * 4;
+  t.grenades--; t.nadeT = clock;
+  nades.push({ x: v.x + Math.cos(a) * off, y: v.y + Math.sin(a) * off, t0: clock + NADE.fuse, by: t });
+  log(`${t.name}: frag out!`, 'blue');
+}
+function burst(n) {
+  blasts.push({ x: n.x, y: n.y, t: performance.now() });
+  for (const el of [...enemies, ...teams]) {
+    if (el.dead) continue; let near = false;
+    for (const s of el.soldiers) {
+      if (s.st === 'k') continue; const d = Math.hypot(s.x - n.x, s.y - n.y);
+      if (d > NADE.radius) continue; near = true;
+      if (rand() < NADE.p * (1 - d / NADE.radius)) wound(el, s);
+      if (el.dead) break;
+    }
+    if (near && !el.dead) incoming(el, NADE.sup);
+  }
+}
 function step(dt) {
   clock += dt;
-  for (const t of teams) if (t.smokePlan && !t.dead && simT >= 2) {
-    let { x, y } = t.smokePlan; const d = Math.hypot(x - t.x, y - t.y);
-    if (d > 40) { x = t.x + (x - t.x) * 40 / d; y = t.y + (y - t.y) * 40 / d; }
-    smokes.push({ x, y, t0: clock + 2, dur: 90, seed: rand() * 6 }); t.smokes--; t.smokePlan = null; log(`${t.name} pops smoke`, 'blue');
-  }
+  for (const t of teams) if (t.smokePlan && !t.dead && simT >= 2) { throwSmoke(t, t.smokePlan.x, t.smokePlan.y); t.smokePlan = null; }
+  for (const t of teams) { autoSmoke(t); grenadeStep(t); }
+  for (const n of nades.filter(n => clock >= n.t0)) burst(n);
+  nades = nades.filter(n => clock < n.t0);
   smokes = smokes.filter(k => clock < k.t0 + k.dur);
   const all = [...teams, ...enemies];
   for (const el of all) moveStep(el, dt);

@@ -11,7 +11,18 @@ function turnReach(t) { // metres covered in the time left this turn, honouring 
   for (const p of t.path) { const L = Math.hypot(p.x - px, p.y - py), v = t.retreat ? SPEED.rush : SPEED[legPace(t, p)]; if (L / v <= time) { time -= L / v; m += L; } else { m += time * v; break; } px = p.x; py = p.y; }
   return m;
 }
-function legsOf(t) { const out = []; for (const p of t.path) { const k = `${legPace(t, p)}|${legMv(t, p)}`; if (!out.length || out[out.length - 1].k !== k || out[out.length - 1].leg !== p.leg) out.push({ k, leg: p.leg, pace: legPace(t, p), mv: legMv(t, p), first: p }); } return out; }
+const legOrder = (t, p) => p.order || (t.order === 'hold' ? 'advance' : t.order) || 'advance';
+const legKey = (t, p) => `${legOrder(t, p)}|${legPace(t, p)}|${legMv(t, p)}|${p.roe || t.roe}|${p.rate || t.rate}`;
+// a leg is "custom" when the expert sheet changed a setting away from its order's preset
+function legsOf(t) {
+  const out = [];
+  for (const p of t.path) {
+    const k = legKey(t, p), o = legOrder(t, p), O = ORDERS[o];
+    if (!out.length || out[out.length - 1].k !== k || out[out.length - 1].leg !== p.leg) out.push({ k, leg: p.leg, order: o, name: O.name, pace: legPace(t, p), mv: legMv(t, p), roe: p.roe || t.roe, rate: p.rate || t.rate, custom: LEG_KEYS.some(q => (p[q] || t[q]) !== O[q]), first: p });
+  }
+  return out;
+}
+const legName = g => g.name + (g.custom ? '*' : '');
 function drawRoute(t, on) {
   if (!t.path.length || t.dead) return;
   const pts = [[t.x, t.y], ...t.path.map(p => [p.x, p.y])].map(([x, y]) => toS(x, y));
@@ -35,11 +46,11 @@ function drawRoute(t, on) {
   if (!t.broken && !t.retreat) {
     const legs = legsOf(t);
     if (legs.length > 1 || (on && phase === 'plan')) for (const g of legs) {
-      const pts2 = t.path.filter(q => q.leg === g.leg && legPace(t, q) === g.pace), i0 = t.path.indexOf(pts2[0]), seq = [i0 ? t.path[i0 - 1] : t, ...pts2];
+      const pts2 = t.path.filter(q => q.leg === g.leg && legKey(t, q) === g.k), i0 = t.path.indexOf(pts2[0]), seq = [i0 ? t.path[i0 - 1] : t, ...pts2];
       let tot = 0; for (let j = 1; j < seq.length; j++) tot += dist(seq[j - 1], seq[j]);
       let acc = 0, mp = seq[0]; for (let j = 1; j < seq.length; j++) { const d = dist(seq[j - 1], seq[j]); if (acc + d >= tot * 0.6) { const f = (tot * 0.6 - acc) / (d || 1); mp = { x: seq[j - 1].x + (seq[j].x - seq[j - 1].x) * f, y: seq[j - 1].y + (seq[j].y - seq[j - 1].y) * f }; break; } acc += d; }
       const [mx, my] = toS(mp.x, mp.y);
-      label(`${g.pace.toUpperCase()}${g.mv !== 'move' ? ' · ' + MV_TXT[g.mv].toUpperCase() : ''}`, mx + 6, my - 8, col, 12);
+      label(legName(g).toUpperCase(), mx + 6, my - 8, col, 13);
     }
   }
   if (phase === 'plan' && !t.retreat) { const e = t.path[t.path.length - 1]; shield(lx + 16, ly - 14, coverRating(e)); }
@@ -88,6 +99,8 @@ function drawLos() {
   if (known) label(n ? `${n} known enem${n > 1 ? 'ies' : 'y'} can see here` : 'Hidden from known enemies', px, py + 32, n ? '#ff8a7e' : '#9fd49a', 13);
   shield(px + 20, py - 10, coverRating(p));
 }
+// screen position of a spotted enemy's marker (diamond above its soldiers); enemyAt() hit-tests these
+const enemyMark = e => { const [x, y] = toS(e.x, e.y - 3 / Math.max(cam.s, .5)); return { x, y: y - 22, ax: x, ay: y }; };
 const anchorOf = t => t.path.length ? t.path[t.path.length - 1] : t;
 function drawSector(t, on, sec) {
   sec = sec || t.sector; const an = anchorOf(t), [x, y] = toS(an.x, an.y), r = Math.max(...alive(t).map(s => WPN[s.w].r)) * cam.s, { a, w } = sec;
@@ -158,11 +171,14 @@ function draw() {
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x + ox, y + oy, r * 0.8, 0, 7); ctx.fill();
     }
   }
+  blasts = blasts.filter(b => now - b.t < 500);
+  for (const b of blasts) { const [x, y] = toS(b.x, b.y), f = (now - b.t) / 500, r = Math.max(8, NADE.radius * cam.s) * (0.4 + f); ctx.globalAlpha = 1 - f; ctx.fillStyle = 'rgba(255,190,90,.55)'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = 1; }
   for (const t of teams) for (const s of t.soldiers) if (s.st !== 'k') soldierDot(s, 'blue');
   for (const e of enemies) {
     if (!e.spotted || e.dead) continue;
     if (e.seen) for (const s of e.soldiers) if (s.st !== 'k') soldierDot(s, 'red');
-    const [x, y] = toS(e.x, e.y - 3 / Math.max(cam.s, .5)), my = y - 22, st = stateOf(e);
+    const { x, y: my } = enemyMark(e), st = stateOf(e);
+    if (sel && sel.mode === 'suppress' && sel.suppId === e.id && phase === 'plan') { ctx.strokeStyle = '#f0923a'; ctx.lineWidth = 3; ctx.strokeRect(x - 20, my - 20, 40, 40); }
     if (e.seen) symbol(x, my, 0, 13, 'rgba(216,71,58,.88)', '#fff', true);
     else { ctx.setLineDash([3, 3]); symbol(x, my, 0, 13, null, '#d8473a', true); ctx.setLineDash([]); }
     label(e.label, x, my - 18, e.seen ? '#ffd9d4' : '#e9a59c');
@@ -183,13 +199,15 @@ function draw() {
     stressBar(x, my + 14, t.sup);
     if (phase === 'plan') shield(x + 26, my, coverRating(t));
     if (ST_COL[st]) label(STATE_TXT[st].toUpperCase(), x, my + 32, ST_COL[st], 12);
-    else if (t.roe !== 'free') label(ROE_TXT[t.roe].toUpperCase(), x, my + 32, '#c9d2c0', 12);
+    else if (postureTag(t)) label(ROE_TXT[t.roe].toUpperCase(), x, my + 32, '#c9d2c0', 12);
   }
 }
 // Screen positions of friendly markers. Markers that would overlap (zoomed out, or elements bunched up)
 // are pushed apart so every tag stays readable; teamAt() hit-tests these same positions.
 // Each marker's box (px, around the symbol centre): tag above, stress bar below, plus the state label when shown.
-const markBox = t => { const tall = !!ST_COL[stateOf(t)] || t.roe !== 'free'; return { hw: tall ? 36 : 22, t: 28, b: tall ? 38 : 20 }; };
+// standing posture under the marker (only when the element is not on a route: a route's legs carry their own orders)
+const postureTag = t => t.roe !== 'free' && !t.path.length;
+const markBox = t => { const tall = !!ST_COL[stateOf(t)] || postureTag(t); return { hw: tall ? 36 : 22, t: 28, b: tall ? 38 : 20 }; };
 function layoutMarkers() {
   const m = teams.filter(t => !t.dead).map(t => { const [x, y] = toS(t.x, t.y - 4 / Math.max(cam.s, .5)); return { t, ax: x, ay: y - 22, x, y: y - 22, box: markBox(t) }; });
   for (let k = 0; k < 16; k++) {

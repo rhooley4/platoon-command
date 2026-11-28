@@ -9,7 +9,7 @@ function log(msg, kind) {
 }
 const usable = t => t && !t.dead && !t.broken;
 // ---- command tray: one compact card per element (4 across a phone), selected one highlighted ----
-const orderTxt = t => { const L = routeLen(t); return t.dead ? '' : t.broken ? 'falling back' : t.retreat ? 'to the RP' : t.mode === 'suppress' ? (t.supp ? 'suppressing' : 'pick target') : L > 1 ? `${Math.round(L)} m · ${legsOf(t).map(g => g.pace + (g.mv !== 'move' ? ' ' + MV_TXT[g.mv].toLowerCase() : '')).join(' → ')}` : 'holding'; };
+const orderTxt = t => { const L = routeLen(t); return t.dead ? '' : t.broken ? 'falling back' : t.retreat ? 'to the RP' : t.mode === 'suppress' ? (t.supp ? 'suppressing' : 'holding') : L > 1 ? `${Math.round(L)} m · ${legsOf(t).map(legName).join(' → ')}` : t.order === 'hold' ? 'holding' : 'no orders'; };
 function cardHtml(t) {
   const st = stateOf(t), n = alive(t).length, w = t.soldiers.filter(s => s.st === 'w').length, am = teamAmmo(t), ord = !t.dead && (t.path.length || (t.mode === 'suppress' && t.supp));
   return `<button class="team c-${st}${t === sel ? ' on' : ''}${ord ? ' ord' : ''}" data-t="${t.id}" aria-pressed="${t === sel}" aria-label="${t.name}: ${n} of ${t.soldiers.length}, ${STATE_TXT[st]}, ${orderTxt(t)}, ammo ${Math.round(am * 100)}%, morale ${Math.round(t.mor)}%">`
@@ -17,66 +17,90 @@ function cardHtml(t) {
     + `<span class="s"><i class="st-${st}">${STATE_TXT[st]}</i>${w && !t.dead ? `<small class="wia">${w}W</small>` : ''}</span>`
     + `<span class="bars"><span class="ammo${am < .25 ? ' low' : ''}" title="Ammo"><i style="width:${Math.round(am * 100)}%"></i></span><span class="ammo mor${t.mor < 35 ? ' low' : ''}" title="Morale"><i style="width:${Math.round(t.dead ? 0 : t.mor)}%"></i></span></span></button>`;
 }
-let trayCache = '';
+let trayCache = '', routeDrag = false;
 function renderTray() { const h = teams.map(cardHtml).join(''); if (h !== trayCache) { trayCache = h; $('teams').innerHTML = h; } }
+// ---- orders: presets per route leg; Hold clears the route ----
+const lastLeg = t => t.path.length && !t.retreat ? t.path[t.path.length - 1].leg : null;
+const onLastLeg = (t, f) => { const lg = lastLeg(t); if (lg !== null) for (const q of t.path) if (q.leg === lg) f(q); };
+// settings new route points get: the element's current order, or Advance when it was holding
+const legFields = t => t.order === 'hold' || !ORDERS[t.order] ? legOf('advance') : { order: t.order, pace: t.pace, mv: t.mv, roe: t.roe, rate: t.rate };
+const stopSupp = t => { t.mode = 'move'; t.supp = null; t.suppId = null; };
+function setOrder(t, o) {
+  t.retreat = false; stopSupp(t);
+  if (o === 'hold') { t.path = []; Object.assign(t, legOf('hold')); return; }
+  const L = legOf(o); Object.assign(t, L); onLastLeg(t, q => Object.assign(q, L));
+}
+// expert sheet: change one setting on the last leg (or the element, when it has no route)
+function setDetail(t, k, v) { t[k] = v; onLastLeg(t, q => { q[k] = v; }); }
+const curOrder = t => t.path.length && !t.retreat ? legOrder(t, t.path[t.path.length - 1]) : t.order === 'hold' && t.mode !== 'suppress' ? 'hold' : null;
+const curSetting = (t, k) => t.path.length && !t.retreat ? (t.path[t.path.length - 1][k] || t[k]) : t[k];
+// tap a spotted enemy: the selected squad suppresses it (and drops its route); tap it again to stop
+function suppressEnemy(t, e) {
+  if (t.mode === 'suppress' && t.suppId === e.id) { stopSupp(t); return false; }
+  t.retreat = false; t.path = []; t.mode = 'suppress'; t.supp = { x: e.x, y: e.y }; t.suppId = e.id;
+  if (t.order === 'hold') Object.assign(t, legOf('advance')); // suppressing is not holding: fire rapid, automatically
+  if (!los(t, t.supp, 14)) toast(`${t.name} can't see it from here. It fires once it can.`);
+  return true;
+}
+const SHEET = { pace: ['careful', 'normal', 'rush'], mv: ['move', 'contact', 'assault'], roe: ['free', 'ret', 'hold'], rate: ['auto', 'sustained', 'rapid', 'aimed'] };
+const SHEET_TXT = { careful: 'Careful', normal: 'Normal', rush: 'Rush', move: 'Move', contact: 'Contact', assault: 'Assault', free: 'At will', ret: 'Return', hold: 'Hold', ...RATE_TXT };
+$('sheetRows').innerHTML = Object.entries(SHEET).map(([k, vs]) => `<div class="sh-row"><small>${{ pace: 'Pace', mv: 'Movement', roe: 'Fire', rate: 'Rate' }[k]}</small><div class="seg" style="grid-template-columns:repeat(${vs.length},minmax(0,1fr))" data-k="${k}">${vs.map(v => `<button data-v="${v}">${SHEET_TXT[v]}</button>`).join('')}</div></div>`).join('');
 function ui() {
   const clockTxt = phase === 'exec' ? ` 0:${String(Math.max(0, Math.ceil(TURN - simT))).padStart(2, '0')}` : '';
   $('turn').innerHTML = `Turn <b>${turn}</b> · ${phase === 'exec' ? 'Executing' + clockTxt : phase === 'over' ? 'Ended' : 'Planning'}`;
   $('contacts').textContent = `Contacts ${enemies.filter(e => e.spotted).length}/${enemies.length}`;
   renderTray();
-  const can = phase === 'plan' && usable(sel);
-  document.querySelectorAll('#pace button').forEach(b => { b.classList.toggle('on', !!sel && (b.dataset.p === 'suppress' ? sel.mode === 'suppress' : sel.mode === 'move' && b.dataset.p === (sel.path.length ? legPace(sel, sel.path[sel.path.length - 1]) : sel.pace))); b.disabled = !can; });
-  $('clear').disabled = !can; $('go').disabled = phase !== 'plan';
-  $('retreat').disabled = !can; $('retreat').classList.toggle('on', !!sel && !!sel.retreat); $('retreat').textContent = sel && sel.retreat ? 'CANCEL' : 'RETREAT';
-  const fb = k => $('fire').querySelector(`[data-f=${k}]`);
-  if (sel) {
-    fb('roe').querySelector('span').textContent = ROE_TXT[sel.roe];
-    fb('rate').querySelector('span').textContent = RATE_TXT[sel.rate];
-    const curMv = sel.path.length ? legMv(sel, sel.path[sel.path.length - 1]) : sel.mv;
-    fb('mv').querySelector('span').textContent = { move: 'Move', contact: 'Contact', assault: 'Assault' }[curMv];
-    fb('smoke').querySelector('span').textContent = tool === 'smoke' ? 'Tap map' : sel.smokePlan ? 'Planned' : `${sel.smokes} left`;
-    fb('roe').classList.toggle('on', sel.roe !== 'free'); fb('rate').classList.toggle('on', sel.rate !== 'sustained');
-    fb('mv').classList.toggle('on', curMv !== 'move'); fb('smoke').classList.toggle('on', !!sel.smokePlan || tool === 'smoke');
+  const can = phase === 'plan' && usable(sel), route = can && sel.path.length > 0 && !sel.retreat;
+  if (!can) { details = false; if (tool) tool = null; }
+  $('tray').classList.toggle('sel', can); $('tray').classList.toggle('route', route && !routeDrag);
+  $('orders').hidden = !route || routeDrag; $('acts').hidden = !can;
+  if (can) {
+    const cur = curOrder(sel);
+    $('orders').querySelectorAll('[data-o]').forEach(b => { const on = b.dataset.o === cur; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    $('hold').hidden = route; $('clear').hidden = !route;
+    $('hold').classList.toggle('on', cur === 'hold');
+    $('retreat').classList.toggle('on', !!sel.retreat); $('retreat').textContent = sel.retreat ? 'Cancel' : 'Retreat';
+    $('smoke').innerHTML = `Smoke<small>${tool === 'smoke' ? 'tap map' : sel.smokePlan ? 'planned' : `${sel.smokes} left`}</small>`;
+    $('smoke').classList.toggle('on', !!sel.smokePlan || tool === 'smoke'); $('smoke').disabled = sel.smokes <= 0 && !sel.smokePlan;
+    $('more').classList.toggle('on', details);
   }
-  $('fire').querySelectorAll('button').forEach(b => b.disabled = !can || (b.dataset.f === 'smoke' && sel.smokes <= 0 && !sel.smokePlan));
-  $('go').textContent = phase === 'exec' ? 'EXECUTING…' : phase === 'over' ? 'GAME OVER' : 'END TURN';
+  $('sheet').hidden = !(can && details);
+  if (can && details) {
+    $('shTitle').textContent = `${sel.name} · ${route ? 'last leg' : 'standing orders'}`;
+    $('sheetRows').querySelectorAll('[data-k]').forEach(g => { const v = curSetting(sel, g.dataset.k); g.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); });
+  }
+  $('go').disabled = phase !== 'plan';
+  $('go').textContent = phase === 'exec' ? 'RUNNING' : phase === 'over' ? 'GAME OVER' : 'END TURN';
+  const se = sel && sel.mode === 'suppress' && enemies.find(e => e.id === sel.suppId);
   $('hint').textContent = phase === 'exec' ? 'Orders locked. Watch the fight.' :
-    sectorPrev ? 'Drag to aim the sector, release to set. Release on the point to clear it.' :
+    sectorPrev ? 'Drag to aim the sector. Release on the point to clear it.' :
     losPrev ? 'Drag to move the check. Release to close.' :
-    sel && sel.retreat ? `${sel.name} will sprint to the rally point. Tap Cancel to stay.` :
-    tool === 'smoke' && sel ? `Tap a spot within 40 m of ${sel.name} to throw smoke.` :
-    !sel || sel.dead ? 'Select a squad.' :
-    sel.broken ? `${sel.name} is broken and won't take orders until it rallies.` :
-    sel.mode === 'suppress' ? (sel.supp ? `${sel.name} stays put and fires on the target area all turn.` : `Tap the map to set ${sel.name}'s target area.`) :
-    sel.path.length ? `${sel.name}: ${orderTxt(sel)}. Covers ${Math.round(turnReach(sel))} m this turn. Drag from the route's end to add a leg.` : `Drag from ${sel.name} for a route. Hold it for a sector.`;
+    !sel ? 'Tap a squad, then drag from it to plot a route.' :
+    sel.dead ? 'Select a squad.' :
+    sel.broken ? `${sel.name} is broken until it rallies.` :
+    sel.retreat ? `${sel.name} will sprint to the rally point.` :
+    tool === 'smoke' ? `Tap within 40 m of ${sel.name} to throw smoke.` :
+    se ? `${sel.name} suppresses the ${se.name}. Tap it again to stop.` :
+    sel.path.length ? `${sel.name}: ${orderTxt(sel)}. Covers ${Math.round(turnReach(sel))} m this turn.` :
+    `${sel.name}: drag for a route, tap an enemy to suppress.`;
 }
-function selectEl(id, center) { const t = teams.find(t => t.id === id); if (!t) return; if (t !== sel) tool = null; sel = t; if (center && !sel.dead) { cam.x = sel.x; cam.y = sel.y; clampCam(); } ui(); }
-$('teams').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) selectEl(b.dataset.t, true); });
-$('pace').addEventListener('click', e => {
-  const b = e.target.closest('[data-p]'); if (!b || phase !== 'plan' || !usable(sel)) return;
-  sel.retreat = false;
-  if (b.dataset.p === 'suppress') { sel.mode = 'suppress'; sel.path = []; }
-  else { sel.mode = 'move'; sel.supp = null; sel.pace = b.dataset.p; const lg = sel.path.length ? sel.path[sel.path.length - 1].leg : null; for (const q of sel.path) if (q.leg === lg) q.pace = sel.pace; }
-  ui();
-});
-$('fire').addEventListener('click', e => {
-  const b = e.target.closest('[data-f]'); if (!b || phase !== 'plan' || !usable(sel)) return;
-  const k = b.dataset.f, cyc = (arr, v) => arr[(arr.indexOf(v) + 1) % arr.length];
-  if (k === 'roe') sel.roe = cyc(['free', 'ret', 'hold'], sel.roe);
-  else if (k === 'rate') sel.rate = cyc(['sustained', 'rapid', 'aimed'], sel.rate);
-  else if (k === 'mv') { const lg = sel.path.length ? sel.path[sel.path.length - 1].leg : null, cur = sel.path.length ? legMv(sel, sel.path[sel.path.length - 1]) : sel.mv; sel.mv = cyc(['move', 'contact', 'assault'], cur); for (const q of sel.path) if (q.leg === lg) q.mv = sel.mv; }
-  else if (k === 'smoke') { if (sel.smokePlan || tool === 'smoke') { sel.smokePlan = null; tool = null; } else if (sel.smokes > 0) tool = 'smoke'; }
-  ui();
-});
+function selectEl(id, center) { const t = teams.find(t => t.id === id); if (!t) return; if (t !== sel) { tool = null; details = false; } sel = t; if (center && !sel.dead) { cam.x = sel.x; cam.y = sel.y; clampCam(); } ui(); }
+$('teams').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; if (sel && sel.id === b.dataset.t) { sel = null; tool = null; details = false; ui(); } else selectEl(b.dataset.t, true); });
+$('orders').addEventListener('click', e => { const b = e.target.closest('[data-o]'); if (!b || phase !== 'plan' || !usable(sel)) return; setOrder(sel, b.dataset.o); ui(); });
+$('hold').addEventListener('click', () => { if (phase === 'plan' && usable(sel)) { setOrder(sel, 'hold'); ui(); } });
+$('smoke').addEventListener('click', () => { if (phase !== 'plan' || !usable(sel)) return; if (sel.smokePlan || tool === 'smoke') { sel.smokePlan = null; tool = null; } else if (sel.smokes > 0) tool = 'smoke'; ui(); });
+$('more').addEventListener('click', () => { if (phase === 'plan' && usable(sel)) { details = !details; ui(); } });
+$('shDone').addEventListener('click', () => { details = false; ui(); });
+$('sheetRows').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b || phase !== 'plan' || !usable(sel)) return; setDetail(sel, b.closest('[data-k]').dataset.k, b.dataset.v); ui(); });
 $('retreat').addEventListener('click', () => {
   if (phase !== 'plan' || !usable(sel)) return;
-  sel.retreat = !sel.retreat; sel.mode = 'move'; sel.supp = null;
+  sel.retreat = !sel.retreat; stopSupp(sel);
   sel.path = sel.retreat ? (astar(sel, RALLY) || [RALLY]) : [];
   ui();
 });
-$('clear').addEventListener('click', () => { if (phase === 'plan' && usable(sel)) { sel.path = []; sel.supp = null; sel.retreat = false; ui(); } });
+$('clear').addEventListener('click', () => { if (phase === 'plan' && usable(sel)) { sel.path = []; stopSupp(sel); sel.retreat = false; ui(); } });
 const beginExec = () => { for (const t of teams) { t.startSeen = new Set(enemies.filter(e => e.seen).map(e => e.id)); t.quiet = clock - t.lastIn > 5; } };
-$('go').addEventListener('click', () => { if (phase === 'plan') { tool = null; beginExec(); phase = 'exec'; simT = 0; ui(); } });
+$('go').addEventListener('click', () => { if (phase === 'plan') { tool = null; details = false; beginExec(); phase = 'exec'; simT = 0; ui(); } });
 $('helpBtn').addEventListener('click', () => { $('help').hidden = false; });
 $('start').addEventListener('click', () => { $('help').hidden = true; });
 $('restart').addEventListener('click', () => { reset(); $('help').hidden = true; $('end').hidden = true; toast('New game. Turn 1.'); });
