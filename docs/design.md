@@ -40,9 +40,9 @@ Squad (weapons squad leader, two M240B gun teams of gunner and assistant gunner,
 gunner and ammo bearer; 9 soldiers, ordered as one squad, tagged "Wpn") and the platoon HQ (PL, RTO,
 PSG, medic; M4s). 40 soldiers. A squad moves as two fire-team wedges side by side with the SL between;
 formation slots that fall in buildings or walls collapse onto the squad's centre. The platoon starts abreast in the
-southwest. Five hidden enemy elements (28 men) are dug in around Kalden: rifle squads along the
-village SW wall and behind a field wall at the east houses, an MG team in the east treeline, a
-3-man outpost at the village south wall, and a rifle squad in the north woods.
+southwest. Five hidden enemy elements (28 men) are dug in around Kalden: a rifle squad along the
+village SW wall, a rifle squad garrisoning the house on the village's south edge, an MG team in the
+east treeline, a 3-man outpost at the village south wall, and a rifle squad in the north woods.
 
 Implemented:
 
@@ -60,17 +60,18 @@ Implemented:
 - **Suppress:** tap a spotted enemy with a squad selected: the squad drops its route, stays and fires on that spot, suppressing anything within 35 m. Tap it again to stop; tapping ground plots a route instead.
 - **Weapons squad, M240 (`MG`, `WPN.M240`):** 800 m, 900 rounds per gun (FM 3-22.68 ranges and rates; load is unit SOP). A gun fires only after the squad has stood still 5 s (marker shows SETTING UP), never on the move, and only inside its arc: the squad's sector of fire if set, else 90° around its last direction of movement. Tapping a target outside the arc (or setting a new sector while stopped) re-lays the guns: another 5 s. About twice a rifle squad's suppression on the same target.
 - **Weapons squad, Javelin (`JAV`):** 2 missiles per team (4), 65 m minimum, 2,000 m maximum (FM 3-22.37), ~140 m/s flight shown as a smoke trail. A team fires on its own once the squad has been still 4 s, is not pinned and may fire (not on Sneak/hold fire), at a seen enemy in range that has heavy cover from the squad; the enemy the player taps is the priority target regardless of cover or posture. One missile in the air per target, 20 s reload, 90% hit. Burst: 90% casualty chance at the impact falling to 30% at 8 m, ignoring cover; heavy suppression within 25 m. Any surviving team member takes over the launcher.
+- **Garrisons (buildings):** a route that ends on a building (tap or drag onto it) goes to the building's door and in (ENTER on the map). Inside: heavy cover from every direction (x0.3 hits), soldiers at the windows along the walls, and the squad sees and fires from (and is seen at) the wall facing each target; spotting range as for building cover (220 m unless it fired). One squad per building (`BUILDING_CAP`); planning refuses a building a friendly squad holds or is ordered into, or a known enemy holds; a squad that finds an unknown enemy inside waits at the door. Any new route (or retreat) leaves by the door. Selecting a squad in planning shows each building's room (0/1 green, 1/1 red); held buildings are outlined in blue or red with a house badge. Counters: grenades (a garrison is in heavy cover, so assaulting squads within 30 m throw them), Javelins (eligible targets), suppression (unaffected by cover), and approaching where the building's walls cannot see. The enemy rifle squad E5 garrisons the village south house.
 - **Retreat:** sprint to the rally point, half as likely to be hit, cannot fire or be pinned; arriving resets stress.
 - **Line-of-sight preview:** press and hold empty ground.
 - **Command tray:** by default only one compact card per element (five across a phone: tag, strength and wounded, state, ammo and morale bars, a dot when it has orders), a hint and END TURN (about 120 px tall). Selecting a squad adds its actions left of END TURN (Hold or Clear, Retreat, Smoke, Details) and the hint moves on top; with a route, the order bar (five presets) slides in above the cards. Tap the selected card again to deselect. After a route is drawn the map pans so its end stays above the tray.
 - **Map markers:** tagged 1st, 2nd, 3rd, Wpn, HQ. The weapons squad's gun arc is drawn as a faint orange wedge when it has no sector. Overlapping markers (zoomed out) are spread apart with a leader line; a tap picks the nearest marker.
 - **Win/loss:** win when every enemy element is destroyed or has withdrawn; lose when every friendly element is destroyed or broken.
-- **Balance guards (seeded tests):** a three-squad frontal rush on the village fails (not cleared, at least 25% killed; 8–23 of 27 KIA now that the weapons squad's Javelins engage the wall squad from the assembly area); suppressing the village wall position from the west woods while a second squad works onto its open west flank destroys it at low cost.
+- **Balance guards (seeded tests):** a three-squad frontal rush on the village fails (not cleared, at least 25% killed; 10–21 of 27 KIA with the weapons squad's Javelins engaging from the assembly area and E5 garrisoning the village south house); suppressing the village wall position from the west woods while a second squad works onto its open west flank destroys it at low cost.
 
 ## Roadmap
 
 1. Prototype: movement, line of sight, fog of war. **Done.**
-2. Infantry combat: full IBCT platoon (3 rifle squads, weapons squad with 2 M240 and 2 Javelin teams, PL and PSG), all orders. **Done** (weapons squad: PR for #2/#3); garrisoning buildings next.
+2. Infantry combat: full IBCT platoon (3 rifle squads, weapons squad with 2 M240 and 2 Javelin teams, PL and PSG), all orders. **Done** (weapons squad: PR for #2/#3; garrisons: PR for #4).
 3. Multiplayer: server, WEGO turns, live and async play, invite links.
 4. Command points and support.
 5. Vehicles (SBCT Strykers, ABCT Bradleys) and brigade choice with perks.

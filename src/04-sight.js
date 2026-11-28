@@ -1,9 +1,11 @@
 // ---------- sight ----------
 function visPoly(o) {
-  const pts = [], N = 240;
+  const pts = [], N = 240, own = o.garrison ?? -1; // a garrison looks out through its own building's windows
   for (let i = 0; i < N; i++) {
-    const a = i / N * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a); let d = 0, wr = 0;
-    while (d < RANGE) { const nd = d + 2, c = cell(o.x + dx * nd, o.y + dy * nd); if (c < 0 || c === 2) break; if (c === 1 && (wr += 2) > WOODS) break; if (smokes.length && smokeAt(o.x + dx * nd, o.y + dy * nd)) break; d = nd; }
+    const a = i / N * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a); let d = 0, wr = 0, inside = own >= 0;
+    while (d < RANGE) { const nd = d + 2, c = cell(o.x + dx * nd, o.y + dy * nd);
+      if (inside) { if (c === 2 && buildingAt(o.x + dx * nd, o.y + dy * nd) === own) { d = nd; continue; } inside = false; }
+      if (c < 0 || c === 2) break; if (c === 1 && (wr += 2) > WOODS) break; if (smokes.length && smokeAt(o.x + dx * nd, o.y + dy * nd)) break; d = nd; }
     pts.push(o.x + dx * d, o.y + dy * d);
   }
   return pts;
@@ -13,6 +15,17 @@ function los(a, b, skip, skipStart) {
   for (let d = 2 + (skipStart || 0); d < L - skip; d += 2) { const x = a.x + dx * d / L, y = a.y + dy * d / L, c = cell(x, y); if (c === 2 || c < 0) return false; if (c === 1 && (wr += 2) > WOODS) return false; if (smokes.length && smokeAt(x, y)) return false; }
   return true;
 }
+// Garrisons see and shoot from, and are seen at, the wall of their building that faces the other side
+// (2.5 m out from the wall, at the windows). Everyone else uses their own position.
+const garrisoned = el => !!el && el.garrison != null;
+function face(el, other) {
+  if (!garrisoned(el)) return el;
+  const [bx, by, bw, bh] = buildings[el.garrison], cx = bx + bw / 2, cy = by + bh / 2, dx = other.x - cx, dy = other.y - cy, L = Math.hypot(dx, dy) || 1;
+  const k = Math.min(dx ? bw / 2 / Math.abs(dx) : Infinity, dy ? bh / 2 / Math.abs(dy) : Infinity);
+  return { x: cx + dx * k + dx / L * 2.5, y: cy + dy * k + dy / L * 2.5 };
+}
+// line of sight between elements (or points), honouring garrisons; skip/skipStart as in los()
+const losEl = (a, b, skip, skipStart) => los(face(a, b), face(b, a), garrisoned(b) ? 0 : skip, garrisoned(a) ? 0 : skipStart);
 const moving = el => el.path.length > 0 && !el.dead && (el.retreat || (stateOf(el) !== 'pin' && el.mode === 'move'));
 const fired = el => clock - el.lastFire < 6;
 // can observer element a see target element b?
@@ -22,7 +35,7 @@ function sees(a, b) {
   let maxR = cov === 'woods' ? 110 : cov === 'building' ? 220 : !moving(b) ? 200 : b.pace === 'careful' ? 220 : b.pace === 'rush' ? RANGE : 300;
   if (fired(b)) maxR = RANGE;
   const skip = cov === 'woods' ? 10 : cov === 'building' ? 14 : 0;
-  return d <= maxR && los(a, b, skip, coverAt(a.x, a.y) === 'building' ? 10 : 0);
+  return d <= maxR && losEl(a, b, skip, coverAt(a.x, a.y) === 'building' ? 10 : 0);
 }
 
 let polys = [];

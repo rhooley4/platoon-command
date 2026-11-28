@@ -38,3 +38,20 @@ function coverFrom(t, f) {
   return light ? 'light' : 'none';
 }
 const COVER_MUL = { heavy: 0.3, light: 0.6, none: 1 };
+// ---------- buildings (garrisons) ----------
+// Index of the building containing (x, y), or -1.
+const buildingAt = (x, y) => buildings.findIndex(([bx, by, bw, bh]) => x >= bx && x <= bx + bw && y >= by && y <= by + bh);
+const bCentre = i => { const [bx, by, bw, bh] = buildings[i]; return { x: bx + bw / 2, y: by + bh / 2 }; };
+// Capacity: one squad per building. Every house in Kalden is small (at most ~34 x 30 m footprint, a one- or
+// two-storey farmhouse); a squad of nine fills the rooms and windows of one. Game rule, not doctrine.
+const BUILDING_CAP = 1;
+// Soldier positions inside a building: spread along the outer walls (2.5 m in), where the windows are.
+function garrisonSlots(i, n) {
+  const [bx, by, bw, bh] = buildings[i], x0 = bx + 2.5, y0 = by + 2.5, w = bw - 5, h = bh - 5, per = 2 * (w + h), out = [];
+  for (let k = 0; k < n; k++) {
+    let d = per * (k + 0.5) / n;
+    if (d < w) out.push({ x: x0 + d, y: y0 }); else if ((d -= w) < h) out.push({ x: x0 + w, y: y0 + d });
+    else if ((d -= h) < w) out.push({ x: x0 + w - d, y: y0 + h }); else out.push({ x: x0, y: y0 + h - (d - w) });
+  }
+  return out;
+}

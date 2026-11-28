@@ -50,8 +50,10 @@ test('smoke blocks line of sight', async ({ page }) => {
 // stopped, so the rush costs more men (KIA 21-26 per seed, was 12-21) but still never clears the village.
 // Since the weapons squad (it stays in the assembly area here, ~540 m out, and its Javelins engage the walled village
 // squad on their own once it is spotted, its guns add suppression), the rush costs 8-23 KIA but still never clears.
+// Since garrisons (E5 holds the village south house instead of the east field wall): 10-21 KIA, never clears.
 const SQUADS = ['1', '2', '3'];
 test('frontal rush on the village fails', async ({ page }) => {
+  test.setTimeout(180_000); // 8 seeds of up to 600 s each; ~60 s with five elements and garrisons
   const g = await openGame(page);
   const r = await page.evaluate(SQUADS => {
     const P = window.__pc; let fails = 0, cleared = 0;

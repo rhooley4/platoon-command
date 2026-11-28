@@ -10,7 +10,7 @@ function log(msg, kind) {
 const usable = t => t && !t.dead && !t.broken;
 const javLeft = t => (t.jav || []).reduce((n, j) => n + j.left, 0);
 // ---- command tray: one compact card per element (5 across a phone), selected one highlighted ----
-const orderTxt = t => { const L = routeLen(t); return t.dead ? '' : t.broken ? 'falling back' : t.retreat ? 'to the RP' : t.mode === 'suppress' ? (t.supp ? 'suppressing' : 'holding') : L > 1 ? `${Math.round(L)} m · ${legsOf(t).map(legName).join(' → ')}` : t.order === 'hold' ? 'holding' : 'no orders'; };
+const orderTxt = t => { const L = routeLen(t); return t.dead ? '' : t.broken ? 'falling back' : t.retreat ? 'to the RP' : t.mode === 'suppress' ? (t.supp ? 'suppressing' : 'holding') : garrisoned(t) && !L ? 'in a building' : L > 1 ? `${Math.round(L)} m · ${legsOf(t).map(legName).join(' → ')}` : t.order === 'hold' ? 'holding' : 'no orders'; };
 function cardHtml(t) {
   const st = stateOf(t), n = alive(t).length, w = t.soldiers.filter(s => s.st === 'w').length, am = teamAmmo(t), ord = !t.dead && (t.path.length || (t.mode === 'suppress' && t.supp));
   return `<button class="team c-${st}${t === sel ? ' on' : ''}${ord ? ' ord' : ''}" data-t="${t.id}" aria-pressed="${t === sel}" aria-label="${t.name}: ${n} of ${t.soldiers.length}, ${STATE_TXT[st]}, ${orderTxt(t)}, ammo ${Math.round(am * 100)}%, morale ${Math.round(t.mor)}%">`
@@ -40,7 +40,7 @@ function suppressEnemy(t, e) {
   if (t.mode === 'suppress' && t.suppId === e.id) { stopSupp(t); return false; }
   t.retreat = false; t.path = []; t.mode = 'suppress'; t.supp = { x: e.x, y: e.y }; t.suppId = e.id;
   if (t.order === 'hold') Object.assign(t, legOf('advance')); // suppressing is not holding: fire rapid, automatically
-  if (!los(t, t.supp, 14)) toast(`${t.name} can't see it from here. It fires once it can.`);
+  if (!losEl(t, t.supp, 14)) toast(`${t.name} can't see it from here. It fires once it can.`);
   else if (hasGuns(t) && !inArc(t, e)) { relayGuns(t, Math.atan2(e.y - t.y, e.x - t.x)); toast(`${t.name} re-lays its guns: ${MG.setup} s to set up.`); }
   return true;
 }
@@ -83,8 +83,9 @@ function ui() {
     sel.retreat ? `${sel.name} will sprint to the rally point.` :
     tool === 'smoke' ? `Tap within 40 m of ${sel.name} to throw smoke.` :
     se ? `${sel.name} suppresses the ${se.name}${sel.jav ? ' (Javelin priority)' : ''}. Tap it again to stop.` :
+    garrisoned(sel) && !sel.path.length ? `${sel.name} holds the building: heavy cover all round. Any new route leaves it.` :
     sel.jav && !sel.path.length ? `${sel.name}: guns ${gunReady(sel) ? 'up' : 'setting up'}, ${javLeft(sel)} Javelins. Drag for a route, tap an enemy to fire on it.` :
-    sel.path.length ? `${sel.name}: ${orderTxt(sel)}. Covers ${Math.round(turnReach(sel))} m this turn.` :
+    sel.path.length ? `${sel.name}: ${orderTxt(sel)}${sel.path[sel.path.length - 1].enter != null ? ', then into the building' : ''}. Covers ${Math.round(turnReach(sel))} m this turn.` :
     `${sel.name}: drag for a route, tap an enemy to suppress.`;
 }
 function selectEl(id, center) { const t = teams.find(t => t.id === id); if (!t) return; if (t !== sel) { tool = null; details = false; } sel = t; if (center && !sel.dead) { cam.x = sel.x; cam.y = sel.y; clampCam(); } ui(); }
@@ -98,7 +99,7 @@ $('sheetRows').addEventListener('click', e => { const b = e.target.closest('[dat
 $('retreat').addEventListener('click', () => {
   if (phase !== 'plan' || !usable(sel)) return;
   sel.retreat = !sel.retreat; stopSupp(sel);
-  sel.path = sel.retreat ? (astar(sel, RALLY) || [RALLY]) : [];
+  sel.path = sel.retreat ? (routeFrom(sel, RALLY) || [RALLY]) : [];
   ui();
 });
 $('clear').addEventListener('click', () => { if (phase === 'plan' && usable(sel)) { sel.path = []; stopSupp(sel); sel.retreat = false; ui(); } });
