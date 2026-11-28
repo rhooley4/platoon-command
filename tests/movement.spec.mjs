@@ -38,6 +38,7 @@ test('press-and-hold on a route end sets a sector of fire', async ({ page }) => 
 
 test('queued legs: rush across open ground, then careful', async ({ page }) => {
   const g = await openGame(page);
+  await place(page, '1', 150, 880);
   const reach = await page.evaluate(() => {
     const t = window.__pc.teams()[0];
     t.path = [{ x: 235, y: 790, pace: 'rush', mv: 'move', leg: 0 }, { x: 300, y: 745, pace: 'careful', mv: 'contact', leg: 1 }];
@@ -45,7 +46,6 @@ test('queued legs: rush across open ground, then careful', async ({ page }) => {
   });
   const L1 = Math.hypot(235 - 150, 790 - 880);
   expect(reach).toBeCloseTo(L1 + (60 - L1 / 3) * 0.8, 0);
-  await place(page, 'A', 150, 880);
   await page.evaluate(() => window.__pc.sim(60));
   expect(await page.evaluate(() => window.__pc.teams()[0].pace)).toBe('careful');
   g.check();
