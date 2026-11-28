@@ -80,6 +80,7 @@ Implemented:
 - **Command tray:** by default only one compact card per element (five across a phone: tag, strength and wounded, state, ammo and morale bars, a dot when it has orders), a hint and END TURN (about 120 px tall). Selecting a squad adds its actions left of END TURN (Hold or Clear, Retreat, Smoke, Details) and the hint moves on top; with a route, the order bar (five presets) slides in above the cards. Tap the selected card again to deselect. After a route is drawn the map pans so its end stays above the tray.
 - **Map markers:** tagged 1st, 2nd, 3rd, Wpn, HQ. The weapons squad's gun arc is drawn as a faint orange wedge when it has no sector. Overlapping markers (zoomed out) are spread apart with a leader line; a tap picks the nearest marker.
 - **Sound (`src/client/audio.js`, client only):** all synthesized with Web Audio, no files. Weapon reports by type (M4/AK cracks, M249/RPK and M240/PKM bursts), friendly and enemy subtly different, quieter and duller with distance from the view centre and when zoomed out (a shooter the side cannot see is heard as a distant, unplaced report); grenade, Javelin launch and impact, 60mm and 120mm mortar, 30mm gun run, smoke hiss; a squelch and beeps for important radio messages (contact, man down, broken, rallied, support arriving); wind and birds while planning, ducked during the turn; button ticks and an END TURN cue. At most 12 voices at once; rapid shots merge. Speaker toggle in the top bar (remembered); volume and an optional radio voice (speech, off by default) in the help card. Starts on the first tap. Driven only by sim events; never touches the sim's RNG.
+- **Replay:** after each turn, Replay (under the top bar) plays it back from the player's fog-of-war view, with play/pause, scrub, speed and a tappable radio log; the last 3 turns are kept (see Architecture, Replays).
 - **Win/loss:** win when every enemy element is destroyed or has withdrawn; lose when every friendly element is destroyed or broken.
 - **Balance guards (seeded tests):** a three-squad frontal rush on the village fails (not cleared, at least 25% killed; 14–24 of 27 KIA with E5 garrisoning the village south house; the weapons squad's Javelins only fire when ordered); suppressing the village wall position from the west woods while a second squad works onto its open west flank destroys it at low cost.
 
@@ -156,11 +157,43 @@ the last-seen position and turn), never any it has not seen; smoke; casualties i
 missiles; objective holders (public, as in the single-player game); and the events it may see. A Node test checks
 that a hidden enemy's position never appears in the other side's view.
 
+### Replays (issue #8)
+
+Every resolved turn can be replayed from one side's point of view. `src/sim/record.js` records it; `src/client/replay.js`
+plays it back. Playback never re-runs the simulation: it interpolates recorded keyframes, so a client without the game
+state (the multiplayer client) can play it.
+
+- **Recording (sim).** `resolveTurnRecorded(S, orders, sides?)` is `resolveTurn` plus `replay: { blue, red }`; the local
+  client uses `startTurnRecorded` and `rec.tick(S)` after every `tickTurn`, then `rec.finish(S)`. Recording only reads
+  the state and subscribes to events: the state hash is unchanged (tested). A side's replay matches `viewFor`: own
+  elements in full at keyframes every 0.5 s (element and soldier positions, soldier status, state, suppression,
+  morale, ammo, garrison, smoke and Javelins left); enemy elements only at the keyframes where the side saw them,
+  otherwise their last-seen position; enemies never spotted are absent; the side's events (`filterEvents`), in order,
+  with their tick; smoke clouds; casualties it saw; objective holders.
+- **Format (v 1).** Plain JSON. Positions quantized to 0.1 m, times to the 0.1 s tick; keyframe values delta-encoded
+  per element and packed as varint strings (zigzag, base 32 in URL-safe characters, `.` + length for a run of
+  zeros); shots (most of a turn's events) packed in one varint stream (shooter as element and soldier index, position
+  and aim as deltas); other events as small objects. Field list at the top of `record.js`. Sizes (three squads
+  rushing the village, seed 101): 12-22 KB a side for a turn with 550-800 shots, ~4-6 KB gzipped. `decodeReplay` and
+  `sampleReplay(decoded, t)` (also in `record.js`) turn it back into frames and an interpolated snapshot.
+- **Playback (client).** After each turn a **Replay** button (under the top bar, right) opens the last turn; the replay
+  bar takes the tray's place: scrub bar with event marks (kills red, contacts yellow, breaks orange, big bursts),
+  Play/Pause, speed 1x/2x/4x (game seconds per second; default 4x), time, **Log** (the turn's radio lines, tap one to
+  jump a second before it; the kept turns to switch between) and **Exit** (back to planning). The last 3 turns are
+  kept. Fog of war is drawn from the side's own soldiers' sight at that moment.
+- **Integration.** `playReplay(replay, { onEvent, onDone, speed, autoplay, t })` opens replay mode with any replay
+  object (multiplayer: the server's `turn_result.replay` for that player), swapping the shown state `app.S` for a
+  stand-in built from the replay; `exitReplay()` restores it. `onDone` fires at the end (`{ exited: false }`) or on
+  exit. While playing forward, the recorded events are re-emitted (with `replay: true`) through the client's own
+  event path in `main.js` (`shownEvent`: radio log, tracers and bursts; and `audioEvent`: sound; a shot from an unseen
+  enemy has no position and plays as distant) and to `onReplayEvent(fn)` subscribers. Scrubbing and jumping are
+  silent.
+
 ## Roadmap
 
 1. Prototype: movement, line of sight, fog of war. **Done.**
 2. Infantry combat: full IBCT platoon (3 rifle squads, weapons squad with 2 M240 and 2 Javelin teams, PL and PSG), all orders. **Done** (weapons squad: PR for #2/#3; garrisons: PR for #4).
-3. Multiplayer: server, WEGO turns, live and async play, invite links. Server-ready simulation (#9) done.
+3. Multiplayer: server, WEGO turns, live and async play, invite links. Server-ready simulation (#9) done. Turn replays (#8) done.
 4. Command points and support. **Prototype done** (player side; the enemy does not spend points yet).
 5. Vehicles (SBCT Strykers, ABCT Bradleys) and brigade choice with perks.
 6. Maps, polish, app stores.

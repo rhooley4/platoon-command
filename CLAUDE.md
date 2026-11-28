@@ -35,10 +35,11 @@ multiplayer server). Everything takes the game state `S` as its first argument. 
 | `orders.js` | Planning helpers, the order format (`extractOrders`, `applyOrders` with validation), `aiOrders` |
 | `turn.js` | The turn resolver (`resolveTurn`; `startTurn`/`tickTurn`/`finishTurn`), win/loss, `advance` |
 | `view.js` | Per-side views (`viewFor`, `filterEvents`): what one side may see |
+| `record.js` | Turn replays: per-side recording (`resolveTurnRecorded`, `startTurnRecorded`), the compact format, `decodeReplay`, `sampleReplay` |
 
 **`src/client/`: the browser.** `app.js` (client state: the shown game `app.S`, selection, tools), `render.js`
 (camera, canvases, drawing, effects from events), `ui.js` (tray, sheets, radio log, toasts, end card), `input.js`
-(pointer and gestures), `main.js` (startup, the real-time turn loop, event wiring, `window.__pc` test hooks).
+(pointer and gestures), `replay.js` (turn replay playback: `playReplay`, the replay bar), `main.js` (startup, the real-time turn loop, event wiring, `window.__pc` test hooks).
 
 `src/template.html` holds the markup; `src/styles.css` the styles. The architecture, the order format and the event
 list are in `docs/design.md` ("Architecture").
