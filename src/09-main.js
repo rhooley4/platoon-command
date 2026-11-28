@@ -10,7 +10,7 @@ function frame(ts) {
     if ((uiTick += dt) > 0.25) { uiTick = 0; ui(); }
     if (!checkEnd() && simT >= TURN - 1e-6) {
       phase = 'plan'; turn++;
-      for (const t of teams) if (t.mode === 'suppress' && (!t.supp || !los(t, t.supp, 14) || (enemies.find(e => e.id === t.suppId) || {}).dead)) stopSupp(t);
+      for (const t of teams) if (t.mode === 'suppress' && (!t.supp || !losEl(t, t.supp, 14) || (enemies.find(e => e.id === t.suppId) || {}).dead)) stopSupp(t);
       if (sel && !usable(sel)) sel = null;
       ui(); toast(`Turn ${turn}. Plan your moves.`);
     }
@@ -42,6 +42,9 @@ window.__pc = {
   // weapons squad: machine-gun setup and arc, Javelin range check, rules and missiles in flight
   gunReady: id => gunReady(teams.find(t => t.id === id)), gunArc: id => gunArc(teams.find(t => t.id === id)),
   javelinCheck: (a, b) => javelinCheck(a, b), javRules: () => JAV, mgRules: () => MG, missiles: () => missiles,
+  // garrisons: buildings, a tapped route point (a point on a building = enter it), who holds a building
+  buildings: () => buildings, buildingAt, buildingCap: () => BUILDING_CAP, occupants: bi => occupants(bi).map(e => e.id),
+  tapRoute: (id, x, y) => { addPoint(teams.find(t => t.id === id), x, y); ui(); }, doorOf, face, visPoly,
   // run the simulation headlessly for `secs` seconds of game time (fog/spotting updated every 0.5 s)
   sim: (secs, stopWhen) => { phase = 'exec'; for (let t = 0; t < secs; t += 0.1) { simT = Math.min(TURN, simT + 0.1); step(0.1); if (Math.round(t * 10) % 5 === 0) updateFog(); if (stopWhen && stopWhen()) break; } phase = 'plan'; simT = 0; updateFog(); }
 };

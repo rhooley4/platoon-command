@@ -53,7 +53,9 @@ function drawRoute(t, on) {
       label(legName(g).toUpperCase(), mx + 6, my - 8, col, 13);
     }
   }
-  if (phase === 'plan' && !t.retreat) { const e = t.path[t.path.length - 1]; shield(lx + 16, ly - 14, coverRating(e)); }
+  const e = t.path[t.path.length - 1];
+  if (e.enter != null && !t.retreat) label('ENTER', lx, ly - (on ? 16 : 13), col, 12);
+  else if (phase === 'plan' && !t.retreat) shield(lx + 16, ly - 14, coverRating(e));
 }
 function drawSupp(t, on) {
   if (t.mode !== 'suppress' || !t.supp || t.dead) return;
@@ -113,6 +115,24 @@ function drawGunArc(t, on) {
   ctx.fillStyle = on ? 'rgba(255,128,96,.10)' : 'rgba(255,128,96,.05)'; ctx.strokeStyle = on ? 'rgba(255,128,96,.85)' : 'rgba(255,128,96,.45)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]);
   ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r, a - w / 2, a + w / 2); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
 }
+// Garrisons: the building outlined in its side's colour with a house badge on its corner. Enemy garrisons only once spotted.
+function drawGarrisons() {
+  for (const el of [...teams, ...enemies]) {
+    if (!garrisoned(el) || el.dead || (el.side === 'red' && !el.spotted)) continue;
+    const [bx, by, bw, bh] = buildings[el.garrison], [x, y] = toS(bx, by), col = el.side === 'blue' ? '#3d7be0' : '#d8473a';
+    ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.strokeRect(x, y, bw * cam.s, bh * cam.s);
+    ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); // house badge
+    ctx.moveTo(x - 8, y + 2); ctx.lineTo(x, y - 7); ctx.lineTo(x + 8, y + 2); ctx.lineTo(x + 8, y + 9); ctx.lineTo(x - 8, y + 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+}
+// While a squad is selected in planning: each building's capacity (squads in or ordered in / room), green with room, red full.
+function drawCapacity() {
+  for (let i = 0; i < buildings.length; i++) {
+    const [bx, by, bw] = buildings[i], [x, y] = toS(bx + bw, by);
+    if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+    const n = claims(i, null).length; label(`${n}/${BUILDING_CAP}`, x - 2, y + 4, n >= BUILDING_CAP ? '#ff8a7e' : '#9fd49a', 12);
+  }
+}
 function drawRanges(t) {
   const [x, y] = toS(t.x, t.y), types = [...new Set(alive(t).map(s => s.w))].sort((p, q) => WPN[q].r - WPN[p].r);
   for (const w of types) {
@@ -161,6 +181,8 @@ function draw() {
     else { drawSector(routeTeam, true, sectorPrev); label('RELEASE TO SET', x, y + 30, '#e8c547', 13); }
   }
   if (sel && !sel.dead) drawRanges(sel);
+  drawGarrisons();
+  if (phase === 'plan' && usable(sel)) drawCapacity();
   for (const t of teams) if (t.smokePlan && !t.dead) { const [x, y] = toS(t.smokePlan.x, t.smokePlan.y), r = Math.max(12, 20 * cam.s); ctx.strokeStyle = 'rgba(240,240,240,.95)'; ctx.lineWidth = 2; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); ctx.setLineDash([]); label('SMOKE', x, y + r + 14, '#f2f2f2', 12); }
   for (const t of teams) { drawRoute(t, t === sel); drawSupp(t, t === sel); }
   const now = performance.now();

@@ -6,15 +6,40 @@ function teamAt(sx, sy) { let best = null, bd = 34; for (const m of layoutMarker
 // the spotted enemy whose marker (or soldiers) is nearest the touch, within 30 px
 function enemyAt(sx, sy) { let best = null, bd = 30; for (const e of enemies) { if (e.dead || !e.spotted) continue; const m = enemyMark(e), d = Math.min(Math.hypot(sx - m.x, sy - m.y), Math.hypot(sx - m.ax, sy - m.ay) + 6); if (d < bd) { bd = d; best = e; } } return best; }
 function addPoint(t, wx, wy, drag) {
+  // a route that ends on a building means "enter it"; while dragging, points over buildings are skipped (see up())
+  if (cell(wx, wy) === 2) { if (!drag) enterPoint(t, buildingAt(wx, wy)); return; }
   const last = t.path.length ? t.path[t.path.length - 1] : t; let p = { x: wx, y: wy };
-  if (cell(p.x, p.y) === 2 || cell(p.x, p.y) === 4) { if (drag) return; p = snapOpen(p); if (!p) return; }
+  if (cell(p.x, p.y) === 4) { if (drag) return; p = snapOpen(p); if (!p) return; }
   if (Math.hypot(p.x - last.x, p.y - last.y) < 8) return;
+  routeAdd(t, p);
+}
+const stampOf = t => { const L = legFields(t); return q => ({ x: q.x, y: q.y, ...L, leg: t.legId || 0 }); };
+// append a leg from the route's end (or the element) to p, around obstacles. A garrison, or a route that went into a
+// building, steps out of that building's door first.
+function routeAdd(t, p) {
   if (t.order === 'hold') Object.assign(t, legOf('advance')); // a holding squad given a route advances
-  const L = legFields(t), stamp = q => ({ x: q.x, y: q.y, ...L, leg: t.legId || 0 });
-  if (!blocked(last, p)) { t.path.push(stamp(p)); return; }
+  const stamp = stampOf(t);
+  if (!t.path.length && garrisoned(t)) t.path.push(stamp(doorOf(t.garrison)));
+  let last = t.path.length ? t.path[t.path.length - 1] : t;
+  if (last.enter != null) { last = doorOf(last.enter); t.path.push(stamp(last)); }
+  if (!blocked(last, p)) { t.path.push(stamp(p)); return true; }
   const r = astar(last, p);
-  if (r) t.path.push(...r.map(stamp));
-  else if (Date.now() - warned > 1500) { toast('No way through there. Try another route.'); warned = Date.now(); }
+  if (r) { t.path.push(...r.map(stamp)); return true; }
+  if (Date.now() - warned > 1500) { toast('No way through there. Try another route.'); warned = Date.now(); }
+  return false;
+}
+// Who holds, or is already ordered into, building bi (besides t): friendly squads and known enemies.
+const claims = (bi, t) => [...teams, ...enemies.filter(e => e.spotted)].filter(o => o !== t && !o.dead && (o.garrison === bi || (o.side === 'blue' && o.path.length && o.path[o.path.length - 1].enter === bi)));
+// route t into building bi: to its door, then inside. Refused when the building is full (one squad per building).
+function enterPoint(t, bi) {
+  if (bi < 0) return false;
+  const last = t.path.length ? t.path[t.path.length - 1] : t;
+  if (last.enter === bi || (!t.path.length && t.garrison === bi)) return false;
+  const c = claims(bi, t);
+  if (c.length >= BUILDING_CAP) { toast(c[0].side === 'blue' ? `Room for one squad: ${c[0].name} has that building.` : 'The enemy holds that building.'); return false; }
+  if (!routeAdd(t, doorOf(bi))) return false;
+  t.path.push({ ...stampOf(t)(bCentre(bi)), enter: bi });
+  return true;
 }
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -77,7 +102,10 @@ const up = e => {
     }
     sectorPrev = null; mode = ptrs.size ? 'none' : null; ui(); return;
   }
-  if (routeDrag && (mode === 'route' || mode === 'extend')) { routeDrag = false; ui(); revealRouteEnd(routeTeam); }
+  if (routeDrag && (mode === 'route' || mode === 'extend')) {
+    const [wx, wy] = toW(e.clientX, e.clientY); if (cell(wx, wy) === 2) enterPoint(routeTeam, buildingAt(wx, wy)); // drag ends on a building: enter it
+    routeDrag = false; ui(); revealRouteEnd(routeTeam);
+  }
   if (mode === 'pan' && !moved && phase === 'plan' && usable(sel)) {
     const [wx, wy] = toW(e.clientX, e.clientY), foe = tool ? null : enemyAt(e.clientX, e.clientY);
     if (foe) { suppressEnemy(sel, foe); ui(); }

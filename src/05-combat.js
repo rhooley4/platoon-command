@@ -10,7 +10,7 @@ function hitChance(firer, s, el, target, d) {
   p *= firer.sup > 75 ? 0.2 : firer.sup > 40 ? 0.5 : 1;
   if (s.st === 'w') p *= 0.7;
   if (firer.side === 'blue' && moving(firer)) p *= firer.mv === 'assault' ? 0.8 : 0.5;
-  p *= COVER_MUL[coverFrom(target, s)];
+  p *= COVER_MUL[garrisoned(el) ? 'heavy' : coverFrom(target, s)]; // a garrison has heavy cover on every side
   if (el.retreat) p *= 0.5;
   p *= moving(el) ? (el.pace === 'rush' ? 1.2 : el.pace === 'careful' ? 0.85 : 1) : 0.55;
   return p;
@@ -51,7 +51,7 @@ function pickTarget(el, only) {
   let best = null, bd = 1e9;
   for (const f of foes) {
     if (f.dead || (only && !only(f))) continue;
-    const ok = el.side === 'blue' ? f.seen && inSector(el, f) && los(el, f, coverAt(f.x, f.y) === 'woods' ? 10 : 14) : sees(el, f);
+    const ok = el.side === 'blue' ? f.seen && inSector(el, f) && losEl(el, f, coverAt(f.x, f.y) === 'woods' ? 10 : 14) : sees(el, f);
     const d = dist(el, f); if (ok && d < bd) { bd = d; best = f; }
   }
   return best;
@@ -69,7 +69,7 @@ function rateFor(el, d, w, am) {
 function fireStep(el, dt) {
   if (el.dead || el.broken || el.retreat) return;
   let tgt = null, area = null;
-  if (el.side === 'blue' && el.mode === 'suppress' && el.supp && los(el, el.supp, 14)) area = el.supp;
+  if (el.side === 'blue' && el.mode === 'suppress' && el.supp && losEl(el, el.supp, 14)) area = el.supp;
   else tgt = pickTarget(el);
   if (el.side === 'red' && tgt && !el.engaged) {
     if (dist(el, tgt) <= el.ambush || el.sup > 5) { el.engaged = true; if (el.seen) log(`${cap(el.name)} opens fire`, 'red'); }
@@ -122,7 +122,7 @@ function retreat(el) {
   let away = { x: 0, y: el.side === 'blue' ? 1 : -1 };
   if (foes.length) { const f = foes.reduce((a, b) => dist(el, a) < dist(el, b) ? a : b), d = dist(el, f) || 1; away = { x: (el.x - f.x) / d, y: (el.y - f.y) / d }; }
   const p = snapOpen({ x: Math.max(10, Math.min(M - 10, el.x + away.x * 80)), y: Math.max(10, Math.min(M - 10, el.y + away.y * 80)) });
-  el.path = p ? (astar(el, p) || [p]) : []; el.pace = 'normal'; el.mode = 'move'; el.supp = null;
+  el.path = p ? (routeFrom(el, p) || [p]) : []; el.pace = 'normal'; el.mode = 'move'; el.supp = null;
 }
 function moraleStep(el, dt) {
   if (el.dead) return;
@@ -147,10 +147,12 @@ function moveStep(el, dt) {
     left = SPEED[el.pace] * dt * (st === 'supp' ? (el.mv === 'assault' ? 0.8 : 0.5) : 1) * Math.max(0.4, 1 - 0.2 * wf);
   }
   const was = left > 0 && el.path.length;
+  if (was && garrisoned(el)) { el.garrison = null; if (el.side === 'blue') log(`${el.name} leaves the building`, 'blue'); }
   while (left > 0 && el.path.length) {
     const p = el.path[0], dx = p.x - el.x, dy = p.y - el.y, d = Math.hypot(dx, dy);
     if (d > 0.01) el.h = Math.atan2(dy, dx);
-    if (d <= left) { el.x = p.x; el.y = p.y; left -= d; el.path.shift(); } else { el.x += dx / d * left; el.y += dy / d * left; left = 0; }
+    if (d <= left) { el.x = p.x; el.y = p.y; left -= d; el.path.shift(); if (!el.path.length && p.enter != null) enterBuilding(el, p.enter); }
+    else { el.x += dx / d * left; el.y += dy / d * left; left = 0; }
   }
   if (el.retreat && !el.path.length) { el.retreat = false; el.sup = 0; el.mor = Math.min(100, el.mor + 25); log(`${el.name} reached the rally point`, 'blue'); }
   if (el.mode === 'suppress' && el.supp) el.h = Math.atan2(el.supp.y - el.y, el.supp.x - el.x);
@@ -158,14 +160,25 @@ function moveStep(el, dt) {
   if (was) el.gunH = el.h; // guns come down facing the way the squad was moving
   const k = Math.min(1, dt * 0.9);
   const solid = (x, y) => { const c = cell(x, y); return c === 2 || c === 4; };
+  const gs = garrisoned(el) ? garrisonSlots(el.garrison, el.soldiers.length) : null;
   el.soldiers.forEach((s, i) => {
     if (s.st === 'k') return;
+    if (gs) { s.x += (gs[i].x - s.x) * Math.max(k, 0.3); s.y += (gs[i].y - s.y) * Math.max(k, 0.3); return; } // at the windows
     const f = formPos(el, FORMS[el.form][i]); if (solid(f.x, f.y)) { f.x = el.x; f.y = el.y; }
     let nx = s.x + (f.x - s.x) * k, ny = s.y + (f.y - s.y) * k;
     // never step into a building or onto a wall while closing on the slot: fall in on the element's centre instead
     if (solid(nx, ny)) { nx = s.x + (el.x - s.x) * Math.max(k, 0.5); ny = s.y + (el.y - s.y) * Math.max(k, 0.5); if (solid(nx, ny)) { nx = el.x; ny = el.y; } }
     s.x = nx; s.y = ny;
   });
+}
+// ---- garrisons ----
+const occupants = bi => [...teams, ...enemies].filter(e => !e.dead && e.garrison === bi);
+// An element whose route ends on a building enters it, if there is room (BUILDING_CAP); otherwise it waits at the door.
+function enterBuilding(el, bi) {
+  if (occupants(bi).length >= BUILDING_CAP) { const d = doorOf(bi); el.x = d.x; el.y = d.y; if (el.side === 'blue') log(`${el.name}: that building is occupied`, 'org'); return false; }
+  const c = bCentre(bi); el.garrison = bi; el.x = c.x; el.y = c.y;
+  if (el.side === 'blue') log(`${el.name} occupies the building`, 'blue');
+  return true;
 }
 // throw a smoke grenade toward (x, y), at most 40 m; the cloud builds 2 s later and lasts ~90 s
 function throwSmoke(t, x, y, why) {
@@ -233,7 +246,7 @@ function javelinStep(t) {
   for (const j of t.jav) {
     if (j.left <= 0 || clock - j.t < JAV.gap) continue;
     const s = t.soldiers.find(q => q.team === j.team && q.st !== 'k'); if (!s) continue;
-    const ok = e => e && !e.dead && e.seen && javelinCheck(s, e) === 'ok' && los(s, e, coverAt(e.x, e.y) === 'woods' ? 10 : 14) && !missiles.some(m => m.tgt === e);
+    const ok = e => e && !e.dead && e.seen && javelinCheck(s, e) === 'ok' && losEl(garrisoned(t) ? t : s, e, coverAt(e.x, e.y) === 'woods' ? 10 : 14) && !missiles.some(m => m.tgt === e);
     let tgt = ok(prio) ? prio : null;
     if (!tgt && free) { let bd = 1e9; for (const e of enemies) if (ok(e) && javWorthy(e, t) && dist(s, e) < bd) { bd = dist(s, e); tgt = e; } }
     if (!tgt) continue;

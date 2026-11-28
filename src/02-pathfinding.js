@@ -39,3 +39,12 @@ function astar(a, b) {
   while (i < cells.length - 1) { let j = cells.length - 1; while (j > i + 1 && !lineClear(cells[i], cells[j])) j--; out.push(cells[j]); i = j; }
   return out;
 }
+// The way into and out of a building: the nearest open ground to its centre.
+const doors = [];
+const doorOf = i => doors[i] || (doors[i] = snapOpen(bCentre(i)));
+// A route for an element to p: a garrison first steps out of its building's door.
+function routeFrom(el, p) {
+  if (el.garrison == null) return astar(el, p);
+  const d = doorOf(el.garrison), r = astar(d, p);
+  return r ? [d, ...r] : null;
+}

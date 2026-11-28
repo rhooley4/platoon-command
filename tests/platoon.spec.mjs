@@ -76,18 +76,21 @@ test('squad formation: two fire-team wedges with the SL between, never inside bu
   g.check();
 });
 
-test('enemy positions are out of buildings and dug in facing the start area', async ({ page }) => {
+test('enemy positions are dug in facing the start area: out of buildings, or garrisoning one', async ({ page }) => {
   const g = await openGame(page);
   const r = await page.evaluate(() => {
     const P = window.__pc, from = { x: 210, y: 850 };
     return P.enemies().map(e => {
       const cov = e.soldiers.map(s => P.coverFrom(s, from));
-      return { id: e.id, n: e.soldiers.length, inBuilding: e.soldiers.some(s => [2, 4].includes(P.cell(s.x, s.y))), covered: cov.filter(c => c !== 'none').length };
+      // a garrison stands inside its building (heavy cover on every side); everyone else outside buildings and walls
+      const g = e.garrison != null, inside = s => P.cell(s.x, s.y) === 2 && P.buildingAt(s.x, s.y) === e.garrison;
+      return { id: e.id, n: e.soldiers.length, g, placed: g ? e.soldiers.every(inside) : !e.soldiers.some(s => [2, 4].includes(P.cell(s.x, s.y))), covered: g ? e.soldiers.length : cov.filter(c => c !== 'none').length };
     });
   });
   expect(r.map(e => e.id)).toEqual(['E1', 'E2', 'E3', 'E4', 'E5']);
+  expect(r.filter(e => e.g).map(e => e.id)).toEqual(['E5']); // the village south house
   for (const e of r) {
-    expect(e.inBuilding, e.id).toBe(false);
+    expect(e.placed, e.id).toBe(true);
     expect(e.covered / e.n, e.id).toBeGreaterThanOrEqual(0.75); // most of each element has cover from the southwest
   }
   g.check();

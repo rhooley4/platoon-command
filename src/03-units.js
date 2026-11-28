@@ -13,7 +13,7 @@ const FORMS = {
 };
 function formPos(t, [r, b]) { const fx = Math.cos(t.h), fy = Math.sin(t.h); return { x: t.x + (-fy) * r - fx * b, y: t.y + fx * r - fy * b }; }
 function mkEl(o, wpns, form) { // form: a FORMS key
-  const el = { path: [], pace: 'normal', mode: 'move', supp: null, mv: 'move', roe: 'free', rate: 'sustained', sector: null, smokes: 2, smokePlan: null, sup: 0, mor: 100, broken: false, dead: false, stillT: 10, lastFire: -99, lastIn: -99, h: o.h ?? -Math.PI / 2, soldiers: [], ...o };
+  const el = { path: [], pace: 'normal', mode: 'move', supp: null, mv: 'move', roe: 'free', rate: 'sustained', sector: null, garrison: null, smokes: 2, smokePlan: null, sup: 0, mor: 100, broken: false, dead: false, stillT: 10, lastFire: -99, lastIn: -99, h: o.h ?? -Math.PI / 2, soldiers: [], ...o };
   // same rule as moveStep: a formation slot inside a building or wall collapses onto the element's centre
   el.form = form;
   const slot = i => { const f = formPos(el, FORMS[form][i]), c = cell(f.x, f.y); return c === 2 || c === 4 ? { x: el.x, y: el.y } : f; };
@@ -63,7 +63,10 @@ const enemyDefs = [
   { id: 'E2', x: 740, y: 560, h: Math.PI, form: 'team', label: 'MG', name: 'enemy machine gun team', where: 'east treeline', ambush: 320, wpns: ['PKM','AK','AK'] },
   { id: 'E3', x: 430, y: 210, h: Math.PI / 2, form: 'line', label: 'SQUAD', name: 'enemy rifle squad', where: 'north woods', ambush: 220, wpns: ['AK','RPK','AK','AK','AK','RPK','AK'] },
   { id: 'E4', x: 624, y: 517, h: Math.PI / 2, form: 'line', label: 'OP', name: 'enemy outpost', where: 'village, south wall', ambush: 200, wpns: ['AK','RPK','AK'] },
-  { id: 'E5', x: 707, y: 508, h: Math.PI / 2, form: 'line', label: 'SQUAD', name: 'enemy rifle squad', where: 'east houses', ambush: 250, wpns: ['AK','RPK','AK','AK','AK','RPK','AK'] }
+  // E5 garrisons the house on the village's south edge, behind the outpost (garrison: a point inside the building; see
+  // garrisons in 05-combat.js). It held the field wall at the east houses before garrisons existed; houses farther back
+  // see less of the approach, and this one keeps a frontal rush as costly as before (PR notes).
+  { id: 'E5', x: 617, y: 492, h: Math.PI / 2, form: 'line', label: 'SQUAD', name: 'enemy rifle squad', where: 'village, south house', ambush: 250, garrison: [617, 492], wpns: ['AK','RPK','AK','AK','AK','RPK','AK'] }
 ];
 // the leg settings an order stamps on route points: { order, pace, mv, roe, rate }
 const legOf = o => { const O = ORDERS[o]; return { order: o, pace: O.pace, mv: O.mv, roe: O.roe, rate: O.rate }; };
@@ -80,7 +83,11 @@ function reset() {
   teams = PLATOON.map(d => { const ty = ELEMENT_TYPES[d.type], el = mkEl({ side: 'blue', ...d, kind: ty.kind, smokes: ty.smokes, grenades: ty.grenades, order: 'advance', ...legOf('advance'), autoSmokeT: -99, nadeT: -99 }, ty.wpns, ty.form); el.soldiers.forEach((s, i) => { s.role = ty.roles[i]; s.team = ty.teams[i]; });
     if (ty.javelins) el.jav = Object.entries(ty.javelins).map(([team, n]) => ({ team, left: n, t: -99 }));
     return el; });
-  enemies = enemyDefs.map(d => ({ ...mkEl({ side: 'red', ...d }, d.wpns, d.form), seen: false, spotted: false, last: 0, engaged: false }));
+  enemies = enemyDefs.map(d => {
+    const e = { ...mkEl({ side: 'red', ...d, garrison: null }, d.wpns, d.form), seen: false, spotted: false, last: 0, engaged: false };
+    if (d.garrison) { e.garrison = buildingAt(...d.garrison); garrisonSlots(e.garrison, e.soldiers.length).forEach((p, i) => Object.assign(e.soldiers[i], p)); }
+    return e;
+  });
   turn = 1; phase = 'plan'; simT = 0; clock = 0; sel = null; tracers = []; dead = []; over = false; smokes = []; blasts = []; nades = []; missiles = []; trails = []; tool = null; details = false;
   explored.getContext('2d').clearRect(0, 0, explored.width, explored.height);
   document.getElementById('feed').innerHTML = '';
