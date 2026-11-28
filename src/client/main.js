@@ -10,7 +10,7 @@ import {
   newGame, on, hashState, toJSON, fromJSON, extractOrders, aiOrders, startTurn, tickTurn, resolveTurn, viewFor,
   step, spot, astar, los, coverFrom, sees, blocked, cell, beginExec, checkEnd, nextTurn, advance, wound, incoming,
   legOf, setOrder, setDetail, suppressEnemy, rateFor, autoSmoke, gunReady, gunArc, javelinCheck, buildings, buildingAt,
-  occupants, addPoint, doorOf, face, visPoly, cpIncome, objHolder, revealed, planSupport, cancelSupport, heBurst, usable
+  occupants, addPoint, doorOf, face, visPoly, cpIncome, objHolder, revealed, planSupport, cancelSupport, heBurst, usable, CALIBER
 } from '../sim/index.js';
 import { app, V, cam, T, E, $ } from './app.js';
 import { resize, fit, clampCam, paintTerrain, paintFog, clearExplored, effect, draw, toS, toW, layoutMarkers, enemyMark, turnReach, legsOf } from './render.js';
@@ -102,7 +102,7 @@ window.__pc = {
   nextTurn: () => { nextTurn(S()); turnDone(); }, turn: () => S().turn, objectives: () => OBJECTIVES.map(o => ({ ...o, holder: objHolder(S(), o) })),
   supportRules: () => SUPPORT, missions: () => S().missions, shells: () => S().shells, used: () => S().sides.blue.used, revealed: id => revealed(S(), foe(id)),
   planSupport: (key, a, b) => { const r = planSupport(S(), key, typeof a === 'string' ? el(a) : a, b); ui(); return typeof r === 'string' ? r : { key: r.key, due: r.due, x: r.x, y: r.y }; },
-  cancelSupport: i => { const r = cancelSupport(S(), S().missions[i]); ui(); return r; }, heBurst: (x, y, key) => heBurst(S(), x, y, SUPPORT[key]),
+  cancelSupport: i => { const r = cancelSupport(S(), S().missions[i]); ui(); return r; }, heBurst: (x, y, key) => heBurst(S(), x, y, SUPPORT[key], key === 'apache' ? 'gun_burst' : 'mortar_impact', { caliber: CALIBER[key] }),
   // run the simulation headlessly for `secs` seconds of game time (spotting every 0.5 s, as in a turn)
   sim: (secs, stopWhen) => { advance(S(), secs, stopWhen); app.fogDirty = true; },
   // server-ready simulation (issue #9): the sim API itself, the live state, its hash, orders as data, per-side views

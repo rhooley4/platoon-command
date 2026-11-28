@@ -3,6 +3,7 @@
 import { LOAD, ORDERS, UNLIMITED } from './config.js';
 import { cell } from './terrain.js';
 import { rand } from './rng.js';
+import * as dm from './dmath.js';
 
 // Formations: per-soldier [right, back] offsets in metres from the element's position, relative to its heading.
 // A slot that lands in a building or wall collapses onto the element's centre (mkEl, moveStep).
@@ -16,11 +17,11 @@ export const FORMS = {
   // dug-in defenders: a firing line along the element's front (lateral spread, little depth)
   line: [[0, 0], [-5, 1], [5, 1], [-10, 0], [10, 0], [-15, 1], [15, 1], [-20, 0], [20, 0]]
 };
-export function formPos(t, [r, b]) { const fx = Math.cos(t.h), fy = Math.sin(t.h); return { x: t.x + (-fy) * r - fx * b, y: t.y + fx * r - fy * b }; }
+export function formPos(t, [r, b]) { const fx = dm.cos(t.h), fy = dm.sin(t.h); return { x: t.x + (-fy) * r - fx * b, y: t.y + fx * r - fy * b }; }
 // A new element. o: its definition (id, side, x, y, h, ...); wpns: one weapon per soldier; form: a FORMS key.
 // Each soldier's fire cooldown starts at a random fraction of a second (drawn from the game's RNG).
 export function mkEl(S, o, wpns, form) {
-  const el = { path: [], pace: 'normal', mode: 'move', supp: null, mv: 'move', roe: 'free', rate: 'sustained', sector: null, garrison: null, smokes: 2, smokePlan: null, sup: 0, mor: 100, broken: false, dead: false, stillT: 10, lastFire: -99, lastIn: -99, h: o.h ?? -Math.PI / 2, soldiers: [], ...o };
+  const el = { path: [], pace: 'normal', mode: 'move', supp: null, suppId: null, retreat: false, mv: 'move', roe: 'free', rate: 'sustained', sector: null, garrison: null, smokes: 2, smokePlan: null, sup: 0, mor: 100, broken: false, dead: false, stillT: 10, lastFire: -99, lastIn: -99, h: o.h ?? -Math.PI / 2, soldiers: [], ...o };
   // same rule as moveStep: a formation slot inside a building or wall collapses onto the element's centre
   el.form = form;
   const slot = i => { const f = formPos(el, FORMS[form][i]), c = cell(f.x, f.y); return c === 2 || c === 4 ? { x: el.x, y: el.y } : f; };
@@ -77,7 +78,7 @@ export const legOf = o => { const O = ORDERS[o]; return { order: o, pace: O.pace
 
 // ---------- element helpers (read-only) ----------
 export const alive = el => el.soldiers.filter(s => s.st !== 'k');
-export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+export const dist = (a, b) => dm.hypot(a.x - b.x, a.y - b.y);
 export const stateOf = el => el.dead ? 'dead' : el.broken ? 'broken' : el.retreat ? 'retreat' : el.sup > (el.mv === 'assault' && el.path.length ? 92 : 75) ? 'pin' : el.sup > 40 ? 'supp' : el.sup > 20 ? 'worried' : 'steady';
 export const moving = el => el.path.length > 0 && !el.dead && (el.retreat || (stateOf(el) !== 'pin' && el.mode === 'move'));
 export const fired = (S, el) => S.clock - el.lastFire < 6;

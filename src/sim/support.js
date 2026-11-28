@@ -5,10 +5,11 @@ import { ELEMENT_TYPES, alive, dist, garrisoned } from './units.js';
 import { els, allEls, elById, emit, say, other, ALL } from './state.js';
 import { rand, gauss } from './rng.js';
 import { wound, incoming } from './combat.js';
+import * as dm from './dmath.js';
 
 export const plAlive = (S, side = 'blue') => els(S, side).some(t => !t.dead && t.soldiers.some(s => s.role === 'PL' && s.st !== 'k'));
 // an objective is held by the side with more unbroken soldiers within OBJ_R; a tie (including nobody) holds nothing
-export function objCount(S, o, side) { return els(S, side).reduce((n, el) => n + (el.dead || el.broken || el.retreat ? 0 : alive(el).filter(s => Math.hypot(s.x - o.x, s.y - o.y) <= OBJ_R).length), 0); }
+export function objCount(S, o, side) { return els(S, side).reduce((n, el) => n + (el.dead || el.broken || el.retreat ? 0 : alive(el).filter(s => dm.hypot(s.x - o.x, s.y - o.y) <= OBJ_R).length), 0); }
 export function objHolder(S, o) { const b = objCount(S, o, 'blue'), r = objCount(S, o, 'red'); return b > r ? 'blue' : r > b ? 'red' : null; }
 export function cpIncome(S, side = 'blue') { const obj = OBJECTIVES.filter(o => objHolder(S, o) === side).length * CP_OBJ, pl = plAlive(S, side) ? CP_PL : 0; return { base: CP_BASE, obj, pl, total: CP_BASE + obj + pl }; }
 // End of turn: each side earns its points (the AI side earns them too but does not spend them yet).
@@ -41,7 +42,7 @@ export function planSupport(S, key, a, b, opts = {}) {
     Object.assign(m, { x: cl(a.x), y: cl(a.y), req: { x: a.x, y: a.y } });
     if (D.target === 'line') {
       if (!b || !Number.isFinite(b.x) || !Number.isFinite(b.y)) return 'Tap the end of the run.';
-      let dx = cl(b.x) - m.x, dy = cl(b.y) - m.y; const L = Math.hypot(dx, dy);
+      let dx = cl(b.x) - m.x, dy = cl(b.y) - m.y; const L = dm.hypot(dx, dy);
       if (L < 30) return 'Make the run at least 30 m long.';
       if (L > D.maxLen) { dx *= D.maxLen / L; dy *= D.maxLen / L; }
       Object.assign(m, { x2: m.x + dx, y2: m.y + dy }); m.req.x2 = b.x; m.req.y2 = b.y;
@@ -61,12 +62,12 @@ export function etaTxt(S, m) { const at = arrivalTurn(m), s = Math.round(m.due -
 // high explosive from above (mortar round or 30mm burst): casualty chance D.p at the burst falling to 0 at D.radius;
 // directional cover only partly helps (SUP_COVER) and a garrison takes SUP_GARRISON; suppression within D.supR.
 // Friendly troops are hit as readily as the enemy.
-export function heBurst(S, x, y, D, type = 'mortar_impact', key) {
-  emit(S, type, { x, y, r: D.radius, key }, ALL);
+export function heBurst(S, x, y, D, type = 'mortar_impact', extra = {}) {
+  emit(S, type, { x, y, ...extra, r: D.radius }, ALL);
   for (const el of allEls(S)) {
     if (el.dead) continue; let near = false;
     for (const s of el.soldiers) {
-      if (s.st === 'k') continue; const d = Math.hypot(s.x - x, s.y - y);
+      if (s.st === 'k') continue; const d = dm.hypot(s.x - x, s.y - y);
       if (d <= D.supR) near = true;
       if (d > D.radius) continue;
       const c = garrisoned(el) ? SUP_GARRISON : SUP_COVER[coverFrom(s, { x, y })];
@@ -100,9 +101,10 @@ function arrive(S, m) {
     }
   }
 }
+export const CALIBER = { mortar60: 60, mortar120: 120, apache: 30 }; // mm, for the event payloads (sound)
 export function supportStep(S) {
   for (const m of S.missions) if (!m.done && S.clock >= m.due) arrive(S, m);
-  for (const sh of S.shells.filter(sh => S.clock >= sh.t)) heBurst(S, sh.x, sh.y, SUPPORT[sh.key], sh.key === 'apache' ? 'gun_run_impact' : 'mortar_impact', sh.key);
+  for (const sh of S.shells.filter(sh => S.clock >= sh.t)) heBurst(S, sh.x, sh.y, SUPPORT[sh.key], sh.key === 'apache' ? 'gun_burst' : 'mortar_impact', { caliber: CALIBER[sh.key], side: sh.side });
   S.shells = S.shells.filter(sh => S.clock < sh.t);
   S.missions = S.missions.filter(m => !m.done || (m.key === 'raven' && S.clock < m.due + SUPPORT.raven.dur) || (m.key === 'apache' && S.clock < m.runT + 6));
 }

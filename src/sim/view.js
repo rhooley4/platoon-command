@@ -30,7 +30,7 @@ export function filterEvents(events, side) {
   for (const ev of events || []) {
     const { vis, ...rest } = ev;
     if (!vis || vis[side]) out.push(rest);
-    else if (ev.type === 'shot') out.push({ t: ev.t, type: 'shot', side: ev.side, w: ev.w, hidden: true });
+    else if (ev.type === 'shot') out.push({ t: ev.t, type: 'shot', side: ev.side, weapon: ev.weapon, hidden: true });
   }
   return out;
 }

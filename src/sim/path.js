@@ -1,9 +1,10 @@
 // Pathfinding: straight-line blocking, A* on the 4 m terrain grid, nearest open ground, building doors.
 import { G, GS } from './config.js';
 import { cell, walk, gc, nearWall, bCentre } from './terrain.js';
-export function blocked(a, b) { const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy); for (let d = 0; d <= L; d += 2) { const c = cell(a.x + dx * d / L, a.y + dy * d / L); if (c === 2 || c === 4 || c < 0) return true; } return false; }
+import * as dm from './dmath.js';
+export function blocked(a, b) { const dx = b.x - a.x, dy = b.y - a.y, L = dm.hypot(dx, dy); for (let d = 0; d <= L; d += 2) { const c = cell(a.x + dx * d / L, a.y + dy * d / L); if (c === 2 || c === 4 || c < 0) return true; } return false; }
 export function lineClear(a, b) {
-  const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy);
+  const dx = b.x - a.x, dy = b.y - a.y, L = dm.hypot(dx, dy);
   for (let d = 4; d <= L - 4; d += 2) { const x = a.x + dx * d / L, y = a.y + dy * d / L; if (cell(x, y) < 0 || nearWall(x, y)) return false; }
   return !blocked(a, b);
 }
@@ -12,7 +13,7 @@ export function snapOpen(p) {
   for (let r = 0; r < 20; r++) { let best = null, bd = 1e9;
     for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
       if (x < 0 || y < 0 || x >= G || y >= G || walk[y * G + x]) continue;
-      const wx = x * GS + 2, wy = y * GS + 2, d = Math.hypot(wx - p.x, wy - p.y); if (d < bd) { bd = d; best = { x: wx, y: wy }; } }
+      const wx = x * GS + 2, wy = y * GS + 2, d = dm.hypot(wx - p.x, wy - p.y); if (d < bd) { bd = d; best = { x: wx, y: wy }; } }
     if (best) return best; }
   return null;
 }

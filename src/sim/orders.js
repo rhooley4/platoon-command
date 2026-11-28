@@ -27,6 +27,7 @@ import { losEl } from './sight.js';
 import { inArc, gunArc, angOff, relayGuns } from './combat.js';
 import { planSupport, cancelSupport } from './support.js';
 import { els, allEls, foesOf, other } from './state.js';
+import * as dm from './dmath.js';
 
 const ENUM = { order: Object.keys(ORDERS), pace: Object.keys(SPEED), mv: ['move', 'contact', 'assault'], roe: ['free', 'ret', 'hold'], rate: ['auto', 'sustained', 'rapid', 'aimed'] };
 const SETTINGS = ['order', ...LEG_KEYS];
@@ -54,7 +55,7 @@ export function suppressEnemy(S, t, e) {
   t.retreat = false; t.path = []; t.mode = 'suppress'; t.supp = { x: e.x, y: e.y }; t.suppId = e.id;
   if (t.order === 'hold') Object.assign(t, legOf('advance')); // suppressing is not holding: fire rapid, automatically
   if (!losEl(S, t, t.supp, 14)) return { on: true, msg: `${t.name} can't see it from here. It fires once it can.` };
-  if (hasGuns(t) && !inArc(t, e)) { relayGuns(S, t, Math.atan2(e.y - t.y, e.x - t.x)); return { on: true, msg: `${t.name} re-lays its guns: ${MG.setup} s to set up.` }; }
+  if (hasGuns(t) && !inArc(t, e)) { relayGuns(S, t, dm.atan2(e.y - t.y, e.x - t.x)); return { on: true, msg: `${t.name} re-lays its guns: ${MG.setup} s to set up.` }; }
   return { on: true };
 }
 const stampOf = (t, leg) => { const L = legFields(t); return q => ({ x: q.x, y: q.y, ...L, leg: leg || 0 }); };
@@ -90,7 +91,7 @@ export function addPoint(S, t, x, y, { drag = false, leg = 0 } = {}) {
   if (cell(x, y) === 2) return drag ? false : enterPoint(S, t, buildingAt(x, y), leg);
   const last = t.path.length ? t.path[t.path.length - 1] : t; let p = { x, y };
   if (cell(p.x, p.y) === 4) { if (drag) return false; p = snapOpen(p); if (!p) return false; }
-  if (Math.hypot(p.x - last.x, p.y - last.y) < 8) return false;
+  if (dm.hypot(p.x - last.x, p.y - last.y) < 8) return false;
   return routeAdd(t, p, leg);
 }
 export function toggleRetreat(t) { t.retreat = !t.retreat; stopSupp(t); t.path = t.retreat ? (routeFrom(t, RALLY) || [RALLY]) : []; return true; }
@@ -106,7 +107,7 @@ export function setSector(S, t, a) {
 // manual smoke: a spot within 40 m (null cancels)
 export function planSmoke(t, p) {
   if (!p) { t.smokePlan = null; return true; }
-  if (Math.hypot(p.x - t.x, p.y - t.y) > 40) return 'Too far to throw. Pick a spot within 40 m.';
+  if (dm.hypot(p.x - t.x, p.y - t.y) > 40) return 'Too far to throw. Pick a spot within 40 m.';
   if (t.smokes <= 0) return `${t.name} has no smoke left.`;
   t.smokePlan = { x: p.x, y: p.y }; return true;
 }
@@ -136,7 +137,7 @@ export const aiOrders = (S, side) => ({ v: 1, side, turn: S.turn, elements: {}, 
 
 const num = v => typeof v === 'number' && Number.isFinite(v);
 const inMap = q => num(q.x) && num(q.y) && q.x >= 0 && q.y >= 0 && q.x <= M && q.y <= M;
-const near = (a, b) => !!b && Math.hypot(a.x - b.x, a.y - b.y) < 1;
+const near = (a, b) => !!b && dm.hypot(a.x - b.x, a.y - b.y) < 1;
 const samePt = (a, b) => a.x === b.x && a.y === b.y && a.enter === b.enter;
 // A route from the client: waypoints inside the map, legal settings, every new leg clear of buildings and walls
 // (except stepping into a building from its door, or out of one to its door). Cut at the first bad waypoint.
@@ -182,7 +183,7 @@ function applyElementOrder(S, el, o) {
       const same = el.mode === 'suppress' && el.supp && el.supp.x === sp.x && el.supp.y === sp.y && (el.suppId ?? null) === id;
       if (!same) {
         el.mode = 'suppress'; el.supp = { x: sp.x, y: sp.y }; el.suppId = id;
-        if (tgt && losEl(S, el, el.supp, 14) && hasGuns(el) && !inArc(el, tgt)) relayGuns(S, el, Math.atan2(tgt.y - el.y, tgt.x - el.x));
+        if (tgt && losEl(S, el, el.supp, 14) && hasGuns(el) && !inArc(el, tgt)) relayGuns(S, el, dm.atan2(tgt.y - el.y, tgt.x - el.x));
       }
     } else if (el.mode === 'suppress') stopSupp(el);
   }

@@ -63,8 +63,8 @@ export function paintFog() {
 // effects from sim events: tracers, bursts, missile trails (client-side randomness is fine here: visual only)
 export function effect(ev) {
   const now = performance.now();
-  if (ev.type === 'shot' && ev.tracer && app.tracers.length < 80) app.tracers.push({ x1: ev.x1, y1: ev.y1, x2: ev.x2 + (Math.random() - .5) * 10, y2: ev.y2 + (Math.random() - .5) * 10, t: now, col: ev.side === 'blue' ? '#ffe27a' : '#ff6a4d' });
-  else if (ev.type === 'grenade' || ev.type === 'mortar_impact' || ev.type === 'gun_run_impact' || ev.type === 'javelin_impact') app.blasts.push({ x: ev.x, y: ev.y, t: now, r: ev.r });
+  if (ev.type === 'shot' && ev.tracer && app.tracers.length < 80) app.tracers.push({ x1: ev.x, y1: ev.y, x2: ev.tx + (Math.random() - .5) * 10, y2: ev.ty + (Math.random() - .5) * 10, t: now, col: ev.side === 'blue' ? '#ffe27a' : '#ff6a4d' });
+  else if (ev.type === 'grenade' || ev.type === 'mortar_impact' || ev.type === 'gun_burst' || ev.type === 'javelin_impact') app.blasts.push({ x: ev.x, y: ev.y, t: now, r: ev.r });
   if (ev.type === 'javelin_impact') app.trails.push({ x0: ev.x0, y0: ev.y0, x1: ev.x, y1: ev.y, t: now });
 }
 

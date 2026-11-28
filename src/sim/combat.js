@@ -8,10 +8,11 @@ import { losEl, sees } from './sight.js';
 import { els, allEls, foesOf, elById, emit, say, visOf, ALL } from './state.js';
 import { rand } from './rng.js';
 import { supportStep } from './support.js';
+import * as dm from './dmath.js';
 
 export function hitChance(S, firer, s, el, target, d) {
   const w = WPN[s.w]; if (d > w.r) return 0;
-  let p = w.b * Math.pow(1 - d / w.r, 1.2);
+  let p = w.b * dm.pow(1 - d / w.r, 1.2);
   p *= firer.sup > 75 ? 0.2 : firer.sup > 40 ? 0.5 : 1;
   if (s.st === 'w') p *= 0.7;
   if (firer.side === 'blue' && moving(firer)) p *= firer.mv === 'assault' ? 0.8 : 0.5;
@@ -49,14 +50,14 @@ export function incoming(S, el, amt) {
 function shot(S, el, s, aim) {
   const tracer = rand(S) < 0.5;
   if (tracer && S.tracerDraws < 80) { S.tracerDraws++; rand(S); rand(S); }
-  emit(S, 'shot', { id: el.id, side: el.side, w: s.w, x1: s.x, y1: s.y, x2: aim.x, y2: aim.y, tracer }, visOf(el));
+  emit(S, 'shot', { x: s.x, y: s.y, side: el.side, weapon: s.w, id: el.id, tx: aim.x, ty: aim.y, tracer }, visOf(el));
 }
 
-export function inSector(el, f) { if (!el.sector) return true; let d = Math.atan2(f.y - el.y, f.x - el.x) - el.sector.a; d = Math.atan2(Math.sin(d), Math.cos(d)); return Math.abs(d) <= el.sector.w / 2; }
+export function inSector(el, f) { if (!el.sector) return true; let d = dm.atan2(f.y - el.y, f.x - el.x) - el.sector.a; d = dm.atan2(dm.sin(d), dm.cos(d)); return Math.abs(d) <= el.sector.w / 2; }
 // ---- machine guns (weapons squad): setup time and a fixed arc ----
 export const gunArc = el => el.sector || { a: el.gunH, w: MG.arc };
-export const angOff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-export const inArc = (el, p) => angOff(Math.atan2(p.y - el.y, p.x - el.x), gunArc(el).a) <= gunArc(el).w / 2;
+export const angOff = (a, b) => Math.abs(dm.atan2(dm.sin(a - b), dm.cos(a - b)));
+export const inArc = (el, p) => angOff(dm.atan2(p.y - el.y, p.x - el.x), gunArc(el).a) <= gunArc(el).w / 2;
 // guns are up once the squad has stood still for MG.setup seconds and no re-lay is under way; never while moving
 export const gunReady = (S, el) => !moving(el) && !el.retreat && el.stillT >= MG.setup && S.clock - (el.relayT ?? -99) >= MG.setup;
 export const settingUp = (S, el) => hasGuns(el) && !el.dead && !el.broken && !el.retreat && !el.path.length && !gunReady(S, el);
@@ -166,13 +167,13 @@ export function moveStep(S, el, dt) {
   const was = left > 0 && el.path.length;
   if (was && garrisoned(el)) { const bi = el.garrison; el.garrison = null; emit(S, 'garrison_leave', { id: el.id, side: el.side, building: bi }, visOf(el)); if (el.side === 'blue') say(S, `${el.name} leaves the building`, 'blue'); }
   while (left > 0 && el.path.length) {
-    const p = el.path[0], dx = p.x - el.x, dy = p.y - el.y, d = Math.hypot(dx, dy);
-    if (d > 0.01) el.h = Math.atan2(dy, dx);
+    const p = el.path[0], dx = p.x - el.x, dy = p.y - el.y, d = dm.hypot(dx, dy);
+    if (d > 0.01) el.h = dm.atan2(dy, dx);
     if (d <= left) { el.x = p.x; el.y = p.y; left -= d; el.path.shift(); if (!el.path.length && p.enter != null) enterBuilding(S, el, p.enter); }
     else { el.x += dx / d * left; el.y += dy / d * left; left = 0; }
   }
   if (el.retreat && !el.path.length) { el.retreat = false; el.sup = 0; el.mor = Math.min(100, el.mor + 25); say(S, `${el.name} reached the rally point`, 'blue'); }
-  if (el.mode === 'suppress' && el.supp) el.h = Math.atan2(el.supp.y - el.y, el.supp.x - el.x);
+  if (el.mode === 'suppress' && el.supp) el.h = dm.atan2(el.supp.y - el.y, el.supp.x - el.x);
   el.stillT = was ? 0 : el.stillT + dt;
   if (was) el.gunH = el.h; // guns come down facing the way the squad was moving
   const k = Math.min(1, dt * 0.9);
@@ -200,10 +201,10 @@ export function enterBuilding(S, el, bi) {
 }
 // throw a smoke grenade toward (x, y), at most 40 m; the cloud builds 2 s later and lasts ~90 s
 export function throwSmoke(S, t, x, y, why) {
-  const d = Math.hypot(x - t.x, y - t.y);
+  const d = dm.hypot(x - t.x, y - t.y);
   if (d > 40) { x = t.x + (x - t.x) * 40 / d; y = t.y + (y - t.y) * 40 / d; }
   S.smokes.push({ x, y, t0: S.clock + 2, dur: 90, seed: rand(S) * 6 }); t.smokes--;
-  emit(S, 'smoke', { id: t.id, side: t.side, x, y, t0: S.clock + 2, kind: 'grenade' }, ALL);
+  emit(S, 'smoke', { x, y, t0: S.clock + 2, kind: 'grenade', id: t.id, side: t.side }, ALL);
   say(S, `${t.name} pops smoke${why || ''}`, 'blue');
 }
 // the enemy a squad would screen itself from: the nearest known enemy that fired recently, else the nearest known one
@@ -231,7 +232,7 @@ export function grenadeStep(S, t) {
   if (!tgt) return;
   const vs = alive(tgt), v = vs[rand(S) * vs.length | 0], a = rand(S) * Math.PI * 2, off = rand(S) * 4;
   t.grenades--; t.nadeT = S.clock;
-  const n = { x: v.x + Math.cos(a) * off, y: v.y + Math.sin(a) * off, t0: S.clock + NADE.fuse, by: t.id };
+  const n = { x: v.x + dm.cos(a) * off, y: v.y + dm.sin(a) * off, t0: S.clock + NADE.fuse, by: t.id };
   S.nades.push(n);
   emit(S, 'grenade_throw', { id: t.id, side: t.side, x: n.x, y: n.y, t0: n.t0 }, visOf(t));
   say(S, `${t.name}: frag out!`, 'blue');
@@ -244,7 +245,7 @@ export function burst(S, n, R = NADE, type = 'grenade', extra = {}) {
   for (const el of [...els(S, 'red'), ...els(S, 'blue')]) {
     if (el.dead) continue; let near = false;
     for (const s of el.soldiers) {
-      if (s.st === 'k') continue; const d = Math.hypot(s.x - n.x, s.y - n.y);
+      if (s.st === 'k') continue; const d = dm.hypot(s.x - n.x, s.y - n.y);
       if (d <= (R.supR || R.radius)) near = true;
       if (d > R.radius) continue;
       if (rand(S) < R.p * (1 - (1 - (R.edge || 0)) * d / R.radius)) wound(S, el, s);
@@ -273,7 +274,7 @@ export function javelinStep(S, t) {
     j.left--; j.t = S.clock; t.lastFire = S.clock;
     const m = { x0: s.x, y0: s.y, vi: tgt.soldiers.indexOf(v), tgt: tgt.id, t0: S.clock, t1: S.clock + dist(s, v) / JAV.speed, by: t.id, miss: rand(S) > JAV.hit };
     S.missiles.push(m);
-    emit(S, 'javelin_launch', { id: t.id, side: t.side, x: s.x, y: s.y, tgt: tgt.id, tx: v.x, ty: v.y, t1: m.t1 }, visOf(t));
+    emit(S, 'javelin_launch', { x: s.x, y: s.y, side: t.side, id: t.id, tgt: tgt.id, tx: v.x, ty: v.y, t1: m.t1 }, visOf(t));
     say(S, `${t.name}: Javelin away!`, 'blue');
   }
 }
@@ -282,7 +283,7 @@ export const missileAim = (S, m) => elById(S, m.tgt).soldiers[m.vi];
 function missileImpact(S, m) {
   const tgt = elById(S, m.tgt), v = tgt.soldiers[m.vi];
   let x = v.x, y = v.y;
-  if (m.miss) { const a = rand(S) * Math.PI * 2, off = 10 + rand(S) * 10; x += Math.cos(a) * off; y += Math.sin(a) * off; }
+  if (m.miss) { const a = rand(S) * Math.PI * 2, off = 10 + rand(S) * 10; x += dm.cos(a) * off; y += dm.sin(a) * off; }
   if (tgt.seen) say(S, m.miss ? `Javelin misses the ${tgt.name}` : `Javelin hit on the ${tgt.name}`, m.miss ? 'org' : 'blue');
   burst(S, { x, y }, JAV, 'javelin_impact', { x0: m.x0, y0: m.y0, miss: m.miss, tgt: m.tgt, by: m.by });
 }
