@@ -9,6 +9,8 @@ const woods = [
 ];
 const walls = [[[498,452],[546,452]], [[330,604],[372,604]], [[600,522],[648,522]], [[340,470],[372,492]], [[684,513],[730,513]]]; // last: field wall at the east houses
 const RALLY = { x: 170, y: 860 };
+// Objectives for command points (OBJ_R, 00-config.js): the village centre and the east treeline.
+const OBJECTIVES = [{ id: 'A', name: 'Kalden', x: 595, y: 415 }, { id: 'B', name: 'Treeline', x: 760, y: 590 }];
 const roads = [[[0,820],[300,760],[520,600],[580,450],[640,300],[700,0]],[[580,450],[1000,420]]];
 const inPoly = (x, y, p) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, yi] = p[i], [xj, yj] = p[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
 const segDist = (x, y, [ax, ay], [bx, by]) => { const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy))); return Math.hypot(x - ax - t * dx, y - ay - t * dy); };

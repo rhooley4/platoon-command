@@ -51,7 +51,7 @@ function updateFog() {
   fc.globalCompositeOperation = 'source-over';
   for (const e of enemies) {
     if (e.dead) { e.seen = false; continue; }
-    e.seen = teams.some(t => sees(t, e));
+    e.seen = teams.some(t => sees(t, e)) || revealed(e); // a Raven pass marks enemies in its area
     if (e.seen) { e.last = turn; if (!e.spotted) { e.spotted = true; log(`Contact! ${cap(e.name)}, ${e.where}`, 'red'); } }
   }
   fogDirty = false;

@@ -19,9 +19,20 @@ html,body{margin:0;height:100%;background:#1b1f1a;color:var(--ink);font:15px/1.4
 #feed .old{opacity:0}
 /* tray: by default just the cards, a hint and END TURN. With a squad selected the hint moves on top and the squad's
    actions sit left of END TURN; with a route, the order bar (five presets) slides in above the cards. */
-.tray{position:fixed;left:8px;right:8px;bottom:8px;margin:0 auto;max-width:560px;background:var(--hud);border:1px solid var(--line);border-radius:16px;padding:8px;display:grid;gap:6px;grid-template-columns:minmax(0,1fr) 104px;grid-template-areas:"teams teams" "hint go"}
-.tray.sel{grid-template-areas:"hint hint" "teams teams" "acts go"}
+.tray{position:fixed;left:8px;right:8px;bottom:8px;margin:0 auto;max-width:560px;background:var(--hud);border:1px solid var(--line);border-radius:16px;padding:8px;display:grid;gap:6px;grid-template-columns:minmax(0,1fr) 76px 104px;grid-template-areas:"teams teams teams" "hint sup go"}
+.tray.sel{grid-template-columns:minmax(0,1fr) 104px;grid-template-areas:"hint hint" "teams teams" "acts go"}
 .tray.sel.route{grid-template-areas:"hint hint" "orders orders" "teams teams" "acts go"}
+.tray .sup{grid-area:sup;padding:0 2px;font:600 15px/1.1 'Barlow Condensed',sans-serif;white-space:nowrap}
+.tray .sup small{display:block;font:700 12px/1.2 Barlow,sans-serif;color:var(--acc)}
+.tray .sup.on{border-color:var(--acc);background:rgba(232,197,71,.16)}
+/* support sheet: assets by tier, two per row */
+.sup-tier{font:500 11px/1.2 Barlow,sans-serif;color:var(--mute);letter-spacing:.04em;text-transform:uppercase;margin:2px 0 -2px}
+.sup-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.sup-grid button{text-align:left;padding:4px 10px;font:600 16px/1.15 'Barlow Condensed',sans-serif}
+.sup-grid button small{display:block;font:500 11px/1.25 Barlow,sans-serif;color:var(--mute)}
+#supRows{display:grid;gap:6px}
+.planned{display:flex;align-items:center;justify-content:space-between;gap:8px;font:600 14px 'Barlow Condensed',sans-serif}
+.planned button{padding:0 12px;font:600 14px 'Barlow Condensed',sans-serif}
 .tray .teams{grid-area:teams}.tray .hint{grid-area:hint}.tray .go{grid-area:go}.tray .acts{grid-area:acts}.tray .orders{grid-area:orders}
 .tray>.hint{align-self:center;text-align:left;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .tray.sel>.hint{text-align:center;font-size:12px}

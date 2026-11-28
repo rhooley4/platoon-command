@@ -265,6 +265,7 @@ function missileImpact(m) {
 }
 function step(dt) {
   clock += dt;
+  supportStep();
   for (const t of teams) if (t.smokePlan && !t.dead && simT >= 2) { throwSmoke(t, t.smokePlan.x, t.smokePlan.y); t.smokePlan = null; }
   for (const t of teams) { autoSmoke(t); grenadeStep(t); javelinStep(t); }
   for (const n of nades.filter(n => clock >= n.t0)) burst(n);
@@ -281,7 +282,7 @@ function checkEnd() {
   const won = enemies.every(e => e.dead), lost = teams.every(t => t.dead || t.broken);
   if (!won && !lost) return false;
   over = true; phase = 'over';
-  const kia = teams.reduce((n, t) => n + t.soldiers.filter(s => s.st === 'k').length, 0), wia = teams.reduce((n, t) => n + t.soldiers.filter(s => s.st === 'w').length, 0);
+  const kia = teams.reduce((n, t) => n + t.soldiers.filter(s => s.st === 'k' && !s.evac).length, 0), wia = teams.reduce((n, t) => n + t.soldiers.filter(s => s.st === 'w' || s.evac).length, 0);
   const ek = enemies.reduce((n, e) => n + e.soldiers.filter(s => s.st === 'k').length, 0);
   const $ = id => document.getElementById(id);
   const lostEl = teams.filter(t => t.dead).length, men = teams.reduce((n, t) => n + t.soldiers.length, 0);
@@ -289,4 +290,99 @@ function checkEnd() {
   $('endSub').textContent = won ? `Kalden taken on turn ${turn}` : `Your platoon could not continue the attack, turn ${turn}`;
   $('endStats').innerHTML = [['Friendly KIA', `${kia}/${men}`], ['Friendly wounded', wia], ['Friendly elements destroyed', `${lostEl}/${teams.length}`], ['Enemy KIA', ek], ['Enemy elements destroyed or withdrawn', `${enemies.filter(e => e.dead).length}/${enemies.length}`]].map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('');
   $('end').hidden = false; ui(); return true;
+}
+// ---------- command points, objectives and support ----------
+const plAlive = () => teams.some(t => !t.dead && t.soldiers.some(s => s.role === 'PL' && s.st !== 'k'));
+// an objective is held by the side with more unbroken soldiers within OBJ_R; a tie (including nobody) holds nothing
+function objCount(o, side) { return (side === 'blue' ? teams : enemies).reduce((n, el) => n + (el.dead || el.broken || el.retreat ? 0 : alive(el).filter(s => Math.hypot(s.x - o.x, s.y - o.y) <= OBJ_R).length), 0); }
+function objHolder(o) { const b = objCount(o, 'blue'), r = objCount(o, 'red'); return b > r ? 'blue' : r > b ? 'red' : null; }
+function cpIncome() { const obj = OBJECTIVES.filter(o => objHolder(o) === 'blue').length * CP_OBJ, pl = plAlive() ? CP_PL : 0; return { base: CP_BASE, obj, pl, total: CP_BASE + obj + pl }; }
+function awardCp() {
+  const i = cpIncome(); cp += i.total;
+  log(`+${i.total} CP${i.obj ? `, ${i.obj / CP_OBJ} objective${i.obj > CP_OBJ ? 's' : ''} held` : ''}${i.pl ? '' : ', no platoon leader'}`, 'acc');
+  return i.total;
+}
+// resupply and casualty evacuation reach a squad within S.near metres of the RP or of an element with the PSG (the
+// platoon sergeant runs both, ATP 3-21.8)
+const nearSupply = (t, r) => [RALLY, ...teams.filter(h => !h.dead && h.soldiers.some(s => s.role === 'PSG' && s.st !== 'k'))].some(p => dist(t, p) <= r);
+const supUsed = k => used[k] || 0;
+const supWhy = k => { const S = SUPPORT[k]; return phase !== 'plan' ? 'Only while planning.' : supUsed(k) >= S.limit ? 'None left this match.' : cp < S.cost ? `Needs ${S.cost} CP.` : null; };
+// Plan a support mission. a: a point, or the squad for 'squad' missions; b: the end of an Apache run. Returns the
+// mission, or a reason it was refused.
+function planSupport(key, a, b) {
+  const S = SUPPORT[key], why = supWhy(key); if (why) return why;
+  const m = { key, t0: clock, due: clock + S.delay };
+  if (S.target === 'squad') {
+    if (!a || a.side !== 'blue' || a.dead) return 'Tap one of your squads.';
+    if (!nearSupply(a, S.near)) return `${a.name} must be within ${S.near} m of the HQ or the RP.`;
+    if (missions.some(q => q.key === key && q.team === a && !q.done)) return 'Already on its way.';
+    if (key === 'casevac' && !a.soldiers.some(s => s.st === 'w')) return `${a.name} has no wounded.`;
+    Object.assign(m, { team: a, x: a.x, y: a.y });
+  } else {
+    const cl = v => Math.max(0, Math.min(M, v));
+    Object.assign(m, { x: cl(a.x), y: cl(a.y) });
+    if (S.target === 'line') {
+      let dx = cl(b.x) - m.x, dy = cl(b.y) - m.y; const L = Math.hypot(dx, dy);
+      if (L < 30) return 'Make the run at least 30 m long.';
+      if (L > S.maxLen) { dx *= S.maxLen / L; dy *= S.maxLen / L; }
+      Object.assign(m, { x2: m.x + dx, y2: m.y + dy });
+    }
+  }
+  cp -= S.cost; used[key] = supUsed(key) + 1; missions.push(m);
+  log(`${S.name} requested, ${etaTxt(m)}`, 'acc');
+  return m;
+}
+// missions planned this planning phase can be called off for a refund
+function cancelSupport(m) {
+  if (phase !== 'plan' || m.t0 !== clock || m.done) return false;
+  const S = SUPPORT[m.key]; cp += S.cost; used[m.key]--; missions = missions.filter(q => q !== m); return true;
+}
+const arrivalTurn = m => Math.floor(m.due / TURN) + 1;
+function etaTxt(m) { const at = arrivalTurn(m), s = Math.round(m.due - (at - 1) * TURN); return m.done ? 'now' : at === turn ? `ETA ${s} s` : `ETA T${at}, ${s} s in`; }
+const gauss = () => Math.sqrt(-2 * Math.log(Math.max(1e-9, rand()))) * Math.cos(2 * Math.PI * rand());
+// Raven: enemies within S.reveal of the aim point are seen while the pass lasts (from its arrival through the next turn)
+const revealed = e => missions.some(m => m.key === 'raven' && m.done && clock < m.due + SUPPORT.raven.dur && dist(e, m) <= SUPPORT.raven.reveal);
+// high explosive from above (mortar round or 30mm burst): casualty chance S.p at the burst falling to 0 at S.radius;
+// directional cover only partly helps (SUP_COVER) and a garrison takes SUP_GARRISON; suppression within S.supR.
+// Friendly troops are hit as readily as the enemy.
+function heBurst(x, y, S) {
+  blasts.push({ x, y, t: performance.now(), r: S.radius });
+  for (const el of [...teams, ...enemies]) {
+    if (el.dead) continue; let near = false;
+    for (const s of el.soldiers) {
+      if (s.st === 'k') continue; const d = Math.hypot(s.x - x, s.y - y);
+      if (d <= S.supR) near = true;
+      if (d > S.radius) continue;
+      const c = garrisoned(el) ? SUP_GARRISON : SUP_COVER[coverFrom(s, { x, y })];
+      if (rand() < S.p * (1 - d / S.radius) * c) wound(el, s);
+      if (el.dead) break;
+    }
+    if (near && !el.dead) incoming(el, S.sup);
+  }
+}
+function arrive(m) {
+  const S = SUPPORT[m.key], t = m.team; m.done = true;
+  if (m.key === 'mortar60' || m.key === 'mortar120') { for (let i = 0; i < S.rounds; i++) shells.push({ t: clock + i * S.gap, x: m.x + gauss() * S.scatter, y: m.y + gauss() * S.scatter, S }); log(`${S.name}: shot, over`, 'acc'); }
+  else if (m.key === 'smoke60') { for (let i = 0; i < S.rounds; i++) smokes.push({ x: m.x + gauss() * S.scatter, y: m.y + gauss() * S.scatter, t0: clock + i * S.gap, dur: 90, seed: rand() * 6 }); log('60mm smoke on the way', 'acc'); }
+  else if (m.key === 'raven') { log('Raven overhead: enemy positions marked', 'acc'); fogDirty = true; }
+  else if (m.key === 'apache') {
+    for (let i = 0; i < S.bursts; i++) { const f = i / (S.bursts - 1); shells.push({ t: clock + i * S.gap, x: m.x + (m.x2 - m.x) * f + gauss() * 4, y: m.y + (m.y2 - m.y) * f + gauss() * 4, S, gun: m }); }
+    m.runT = clock; log('AH-64 inbound, gun run', 'acc');
+  } else if (m.key === 'resupply' || m.key === 'casevac') {
+    if (t.dead || !nearSupply(t, S.near)) { log(`${S.name} could not reach ${t.name}`, 'org'); return; }
+    if (m.key === 'resupply') {
+      const ty = ELEMENT_TYPES[t.type]; for (const s of t.soldiers) if (s.st !== 'k') s.ammo = LOAD[s.w] || Infinity;
+      t.smokes = Math.max(t.smokes, ty.smokes); t.lowAmmo = t.noAmmo = false; log(`${t.name} resupplied: ammo and smoke`, 'blue');
+    } else {
+      const w = t.soldiers.filter(s => s.st === 'w'); for (const s of w) { s.st = 'k'; s.evac = true; }
+      t.mor = Math.min(100, t.mor + S.mor); log(`${t.name}: ${w.length} wounded evacuated`, 'blue');
+      if (!alive(t).length) t.dead = true;
+    }
+  }
+}
+function supportStep() {
+  for (const m of missions) if (!m.done && clock >= m.due) arrive(m);
+  for (const sh of shells.filter(sh => clock >= sh.t)) heBurst(sh.x, sh.y, sh.S);
+  shells = shells.filter(sh => clock < sh.t);
+  missions = missions.filter(m => !m.done || (m.key === 'raven' && clock < m.due + SUPPORT.raven.dur) || (m.key === 'apache' && clock < m.runT + 6));
 }

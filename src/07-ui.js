@@ -71,10 +71,19 @@ function ui() {
     $('shTitle').textContent = `${sel.name} · ${route ? 'last leg' : 'standing orders'}`;
     $('sheetRows').querySelectorAll('[data-k]').forEach(g => { const v = curSetting(sel, g.dataset.k); g.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); });
   }
+  // support: button in the default tray (hidden while a squad is selected), sheet, and the aiming tool
+  if (phase !== 'plan') { supOpen = false; supTool = null; supLine = null; }
+  $('supBtn').hidden = can; $('supBtn').disabled = phase !== 'plan';
+  $('supBtn').classList.toggle('on', supOpen || !!supTool);
+  $('supBtn').firstChild.textContent = supTool ? 'Cancel' : 'Support'; $('cpTxt').textContent = `CP ${cp}`;
+  $('supSheet').hidden = !supOpen;
+  if (supOpen) renderSupport();
   $('go').disabled = phase !== 'plan';
   $('go').textContent = phase === 'exec' ? 'RUNNING' : phase === 'over' ? 'GAME OVER' : 'END TURN';
   const se = sel && sel.mode === 'suppress' && enemies.find(e => e.id === sel.suppId);
+  const SS = supTool && SUPPORT[supTool];
   $('hint').textContent = phase === 'exec' ? 'Orders locked. Watch the fight.' :
+    SS ? (SS.target === 'squad' ? `${SS.name}: tap a squad near the HQ or RP.` : SS.target === 'line' ? `Gun run: tap the ${supLine ? 'end' : 'start'}.` : `${SS.name}: tap the map to aim.`) :
     sectorPrev ? 'Drag to aim the sector. Release on the point to clear it.' :
     losPrev ? 'Drag to move the check. Release to close.' :
     !sel ? 'Tap a squad, then drag from it to plot a route.' :
@@ -88,7 +97,36 @@ function ui() {
     sel.path.length ? `${sel.name}: ${orderTxt(sel)}${sel.path[sel.path.length - 1].enter != null ? ', then into the building' : ''}. Covers ${Math.round(turnReach(sel))} m this turn.` :
     `${sel.name}: drag for a route, tap an enemy to suppress.`;
 }
-function selectEl(id, center) { const t = teams.find(t => t.id === id); if (!t) return; if (t !== sel) { tool = null; details = false; } sel = t; if (center && !sel.dead) { cam.x = sel.x; cam.y = sel.y; clampCam(); } ui(); }
+// ---- support sheet: assets by tier (cost, arrival, uses left), then this turn's requests with Cancel ----
+function renderSupport() {
+  $('supTitle').textContent = `Support · CP ${cp}`;
+  const delayTxt = S => S.delay >= 59 && S.delay < 60 ? 'end of turn' : S.delay < TURN ? `${S.delay} s` : S.delay < 2 * TURN ? 'next turn' : `in ${Math.floor(S.delay / TURN)} turns`;
+  const tiers = [...new Set(Object.values(SUPPORT).map(S => S.tier))];
+  const h = tiers.map(tr => `<div class="sup-tier">${tr}</div><div class="sup-grid">${Object.entries(SUPPORT).filter(([, S]) => S.tier === tr).map(([k, S]) => `<button data-s="${k}"${supWhy(k) ? ' disabled' : ''}><b>${S.name}</b><small>${S.cost} CP · ${delayTxt(S)} · ${S.limit - supUsed(k)} left</small></button>`).join('')}</div>`).join('')
+    + missions.filter(m => !m.done).map((m, i) => `<div class="planned"><span>${SUPPORT[m.key].name}${m.team ? ` · ${m.team.tag}` : ''} · ${etaTxt(m)}</span>${m.t0 === clock ? `<button data-c="${missions.indexOf(m)}">Cancel</button>` : ''}</div>`).join('');
+  if ($('supRows').dataset.h !== h) { $('supRows').dataset.h = h; $('supRows').innerHTML = h; }
+  const inc = cpIncome();
+  $('supNote').textContent = `Next turn +${inc.total} CP: ${inc.base} base, ${inc.obj} for objectives held (A Kalden, B Treeline), ${inc.pl} for the platoon leader.`;
+}
+$('supBtn').addEventListener('click', () => { if (phase !== 'plan') return; if (supTool) { supTool = null; supLine = null; } else supOpen = !supOpen; ui(); });
+$('supDone').addEventListener('click', () => { supOpen = false; ui(); });
+$('supRows').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || phase !== 'plan') return;
+  if (b.dataset.c) { cancelSupport(missions[+b.dataset.c]); ui(); return; }
+  if (b.dataset.s && !supWhy(b.dataset.s)) { supTool = b.dataset.s; supLine = null; supOpen = false; sel = null; ui(); }
+});
+// a tap on the map while aiming support (sx, sy: screen point)
+function supportTap(sx, sy) {
+  const S = SUPPORT[supTool], [wx, wy] = toW(sx, sy); let r;
+  if (S.target === 'squad') r = planSupport(supTool, teamAt(sx, sy));
+  else if (S.target === 'line' && !supLine) { supLine = { x: wx, y: wy }; return; }
+  else r = planSupport(supTool, S.target === 'line' ? supLine : { x: wx, y: wy }, { x: wx, y: wy });
+  if (typeof r === 'string') { toast(r); if (S.target === 'line') supLine = null; return; }
+  const danger = S.radius && teams.some(t => !t.dead && alive(t).some(s => dist(s, r) < S.radius + 2 * (S.scatter || 0)));
+  toast(`${S.name}: ${etaTxt(r)}${danger ? '. Danger close!' : ''}`);
+  supTool = null; supLine = null;
+}
+function selectEl(id, center) { const t = teams.find(t => t.id === id); if (!t) return; if (t !== sel) { tool = null; details = false; } supTool = null; supLine = null; supOpen = false; sel = t; if (center && !sel.dead) { cam.x = sel.x; cam.y = sel.y; clampCam(); } ui(); }
 $('teams').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; if (sel && sel.id === b.dataset.t) { sel = null; tool = null; details = false; ui(); } else selectEl(b.dataset.t, true); });
 $('orders').addEventListener('click', e => { const b = e.target.closest('[data-o]'); if (!b || phase !== 'plan' || !usable(sel)) return; setOrder(sel, b.dataset.o); ui(); });
 $('hold').addEventListener('click', () => { if (phase === 'plan' && usable(sel)) { setOrder(sel, 'hold'); ui(); } });

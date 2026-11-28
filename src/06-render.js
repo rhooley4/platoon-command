@@ -133,6 +133,50 @@ function drawCapacity() {
     const n = claims(i, null).length; label(`${n}/${BUILDING_CAP}`, x - 2, y + 4, n >= BUILDING_CAP ? '#ff8a7e' : '#9fd49a', 12);
   }
 }
+// Objectives: a 50 m ring and a flag, coloured by who holds it (blue, red, or grey for nobody)
+function drawObjectives() {
+  for (const o of OBJECTIVES) {
+    const h = objHolder(o), col = h === 'blue' ? '#6fa0ff' : h === 'red' ? '#ff6a5a' : '#dcd6c0', [x, y] = toS(o.x, o.y), r = OBJ_R * cam.s;
+    ctx.strokeStyle = col; ctx.globalAlpha = 0.8; ctx.lineWidth = 2; ctx.setLineDash([10, 6]); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y + 8); ctx.lineTo(x, y - 14); ctx.stroke();
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x + 12, y - 10); ctx.lineTo(x, y - 6); ctx.closePath(); ctx.fill();
+    label(`${o.id} ${o.name.toUpperCase()}`, x, y + 22, col, 12);
+  }
+}
+// Support: planned strikes (crosshair, spread ring, name and ETA), squads awaiting resupply or casevac, an active Raven
+// pass (its area), and the Apache on its gun run.
+function drawSupport() {
+  const now = performance.now();
+  for (const m of missions) {
+    const S = SUPPORT[m.key], [x, y] = toS(m.x, m.y), col = '#ffd36b';
+    if (m.key === 'raven' && m.done) {
+      const r = S.reveal * cam.s, a = now / 900;
+      ctx.fillStyle = 'rgba(140,200,255,.06)'; ctx.strokeStyle = 'rgba(140,200,255,.8)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 6]); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+      const dx = x + Math.cos(a) * r * 0.6, dy = y + Math.sin(a) * r * 0.6; ctx.strokeStyle = '#cfe6ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(dx - 9, dy); ctx.lineTo(dx + 9, dy); ctx.moveTo(dx, dy - 3); ctx.lineTo(dx, dy + 6); ctx.stroke();
+      label('RAVEN', x, y - r - 6 > 70 ? y - r - 6 : y, '#cfe6ff', 12); continue;
+    }
+    if (m.key === 'apache' && m.done) {
+      const f = Math.max(0, Math.min(1, (clock - m.runT) / ((S.bursts - 1) * S.gap))), [ax, ay] = toS(m.x, m.y), [bx, by] = toS(m.x2, m.y2), hx = ax + (bx - ax) * f, hy = ay + (by - ay) * f;
+      ctx.fillStyle = '#2b2f2a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(hx, hy, 7, 4, Math.atan2(by - ay, bx - ax), 0, 7); ctx.fill(); ctx.stroke();
+      const ra = now / 40; ctx.beginPath(); ctx.moveTo(hx - Math.cos(ra) * 13, hy - Math.sin(ra) * 13); ctx.lineTo(hx + Math.cos(ra) * 13, hy + Math.sin(ra) * 13); ctx.stroke();
+      label('AH-64', hx, hy - 14, '#f2f2f2', 12); continue;
+    }
+    if (m.done) continue;
+    if (m.team) { if (!m.team.dead) { const [tx, ty] = toS(m.team.x, m.team.y); label(`${S.name.toUpperCase()} · ${etaTxt(m)}`, tx, ty + 50, col, 12); } continue; }
+    ctx.strokeStyle = col; ctx.lineWidth = 2;
+    if (S.target === 'line') {
+      const [bx, by] = toS(m.x2, m.y2), a = Math.atan2(by - y, bx - x);
+      ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(bx, by); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx - 12 * Math.cos(a - 0.4), by - 12 * Math.sin(a - 0.4)); ctx.moveTo(bx, by); ctx.lineTo(bx - 12 * Math.cos(a + 0.4), by - 12 * Math.sin(a + 0.4)); ctx.stroke();
+      label(`AH-64 · ${etaTxt(m)}`, (x + bx) / 2, (y + by) / 2 - 10, col, 12); continue;
+    }
+    const r = Math.max(14, ((S.radius || 0) + (S.scatter || 0) + (S.reveal || 0)) * cam.s);
+    ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x + 9, y); ctx.moveTo(x, y - 9); ctx.lineTo(x, y + 9); ctx.stroke();
+    label(`${S.name.toUpperCase()} · ${etaTxt(m)}`, x, y - Math.min(r, 60) - 8, col, 12);
+  }
+  if (supLine) { const [x, y] = toS(supLine.x, supLine.y); ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 8, 0, 7); ctx.stroke(); label('RUN START', x, y - 14, '#ffd36b', 12); }
+}
 function drawRanges(t) {
   const [x, y] = toS(t.x, t.y), types = [...new Set(alive(t).map(s => s.w))].sort((p, q) => WPN[q].r - WPN[p].r);
   for (const w of types) {
@@ -183,6 +227,7 @@ function draw() {
   if (sel && !sel.dead) drawRanges(sel);
   drawGarrisons();
   if (phase === 'plan' && usable(sel)) drawCapacity();
+  drawObjectives(); drawSupport();
   for (const t of teams) if (t.smokePlan && !t.dead) { const [x, y] = toS(t.smokePlan.x, t.smokePlan.y), r = Math.max(12, 20 * cam.s); ctx.strokeStyle = 'rgba(240,240,240,.95)'; ctx.lineWidth = 2; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); ctx.setLineDash([]); label('SMOKE', x, y + r + 14, '#f2f2f2', 12); }
   for (const t of teams) { drawRoute(t, t === sel); drawSupp(t, t === sel); }
   const now = performance.now();
