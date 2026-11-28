@@ -39,6 +39,9 @@ window.__pc = {
   enemyMarker: id => { const m = enemyMark(enemies.find(e => e.id === id)); return { x: m.x, y: m.y }; },
   rateFor: (id, d, w) => rateFor(teams.find(t => t.id === id), d, w || 'M4'), autoSmoke: id => autoSmoke(teams.find(t => t.id === id)),
   smokes: () => smokes, grenadeRules: () => NADE, deselect: () => { sel = null; ui(); },
+  // weapons squad: machine-gun setup and arc, Javelin range check, rules and missiles in flight
+  gunReady: id => gunReady(teams.find(t => t.id === id)), gunArc: id => gunArc(teams.find(t => t.id === id)),
+  javelinCheck: (a, b) => javelinCheck(a, b), javRules: () => JAV, mgRules: () => MG, missiles: () => missiles,
   // run the simulation headlessly for `secs` seconds of game time (fog/spotting updated every 0.5 s)
   sim: (secs, stopWhen) => { phase = 'exec'; for (let t = 0; t < secs; t += 0.1) { simT = Math.min(TURN, simT + 0.1); step(0.1); if (Math.round(t * 10) % 5 === 0) updateFog(); if (stopWhen && stopWhen()) break; } phase = 'plan'; simT = 0; updateFog(); }
 };

@@ -5,6 +5,8 @@ const FORMS = {
   // rifle squad: SL centred just behind two fire-team wedges side by side (ATP 3-21.8, squad formations)
   squad: [[0, 6], [-12, 0], [-18, 6], [-6, 6], [-24, 12], [12, 0], [18, 6], [6, 6], [24, 12]],
   hq: [[0, 0], [-5, 4], [5, 4], [0, 8]],
+  // weapons squad: squad leader centred, gun teams (gunner, AG) on the flanks, Javelin teams (gunner, ammo bearer) behind
+  ws: [[0, 4], [-16, 0], [-19, 4], [16, 0], [19, 4], [-7, 11], [-10, 15], [7, 11], [10, 15]],
   team: [[0, 0], [-6, 4], [6, 4], [0, 9]],
   // dug-in defenders: a firing line along the element's front (lateral spread, little depth)
   line: [[0, 0], [-5, 1], [5, 1], [-10, 0], [10, 0], [-15, 1], [15, 1], [-20, 0], [20, 0]]
@@ -15,6 +17,7 @@ function mkEl(o, wpns, form) { // form: a FORMS key
   // same rule as moveStep: a formation slot inside a building or wall collapses onto the element's centre
   el.form = form;
   const slot = i => { const f = formPos(el, FORMS[form][i]), c = cell(f.x, f.y); return c === 2 || c === 4 ? { x: el.x, y: el.y } : f; };
+  el.gunH = el.h; // direction the machine guns are laid (weapons squad)
   el.soldiers = wpns.map((w, i) => ({ ...slot(i), w, st: 'ok', cd: rand(), ammo: LOAD[w] || Infinity }));
   return el;
 }
@@ -32,14 +35,25 @@ const ELEMENT_TYPES = {
   // platoon headquarters: PL, RTO, PSG and the combat medic attached from the company
   platoonHq: { kind: 'Platoon HQ', form: 'hq', smokes: 2, grenades: 2,
     roles: ['PL', 'RTO', 'PSG', 'MED'], teams: ['', '', '', ''],
-    wpns: ['M4', 'M4', 'M4', 'M4'] }
+    wpns: ['M4', 'M4', 'M4', 'M4'] },
+  // 9-man weapons squad (ATP 3-21.8): weapons squad leader + two M240B gun teams (gunner, assistant gunner) + two
+  // Javelin close combat missile teams (gunner, ammo bearer). Ordered as one squad; its teams fight by their own rules
+  // (setup and arcs for the guns, MG in 00-config.js; missiles for the Javelins, JAV). The Javelin gunners and ammo
+  // bearers carry M4s for close defence. javelins: missiles per team for this scenario (a dismounted team man-packs
+  // the CLU and one or two rounds, FM 3-22.37).
+  weaponsSquad: { kind: 'Weapons squad', form: 'ws', smokes: 2, grenades: 2,
+    roles: ['WSL', 'MG', 'AG', 'MG', 'AG', 'JAV', 'AB', 'JAV', 'AB'],
+    teams: ['', 'G1', 'G1', 'G2', 'G2', 'J1', 'J1', 'J2', 'J2'],
+    wpns: ['M4', 'M240', 'M4', 'M240', 'M4', 'M4', 'M4', 'M4', 'M4'],
+    javelins: { J1: 2, J2: 2 } }
 };
 // The player's platoon, in tray order. Start: southwest assembly area, squads abreast facing the village (NE),
-// HQ trailing. The weapons squad (M240, Javelin) comes in a later issue.
+// weapons squad and HQ trailing.
 const PLATOON = [
   { id: '1', tag: '1st', name: '1st Squad', type: 'rifleSquad', x: 125, y: 835, h: -0.8 },
   { id: '2', tag: '2nd', name: '2nd Squad', type: 'rifleSquad', x: 205, y: 815, h: -0.8 },
   { id: '3', tag: '3rd', name: '3rd Squad', type: 'rifleSquad', x: 290, y: 850, h: -0.8 },
+  { id: 'WS', tag: 'Wpn', name: 'Weapons Squad', type: 'weaponsSquad', x: 275, y: 922, h: -0.8 },
   { id: 'HQ', tag: 'HQ', name: 'Platoon HQ', type: 'platoonHq', x: 200, y: 905, h: -0.8 }
 ];
 // Enemy elements: hidden defenders around Kalden, dug in. ambush = range (m) at which they open fire unprovoked.
@@ -63,9 +77,11 @@ let W = 0, H = 0, dpr = 1, fogDirty = true, minS = 0.3;
 const cam = { x: 330, y: 700, s: 1 };
 
 function reset() {
-  teams = PLATOON.map(d => { const ty = ELEMENT_TYPES[d.type], el = mkEl({ side: 'blue', ...d, kind: ty.kind, smokes: ty.smokes, grenades: ty.grenades, order: 'advance', ...legOf('advance'), autoSmokeT: -99, nadeT: -99 }, ty.wpns, ty.form); el.soldiers.forEach((s, i) => { s.role = ty.roles[i]; s.team = ty.teams[i]; }); return el; });
+  teams = PLATOON.map(d => { const ty = ELEMENT_TYPES[d.type], el = mkEl({ side: 'blue', ...d, kind: ty.kind, smokes: ty.smokes, grenades: ty.grenades, order: 'advance', ...legOf('advance'), autoSmokeT: -99, nadeT: -99 }, ty.wpns, ty.form); el.soldiers.forEach((s, i) => { s.role = ty.roles[i]; s.team = ty.teams[i]; });
+    if (ty.javelins) el.jav = Object.entries(ty.javelins).map(([team, n]) => ({ team, left: n, t: -99 }));
+    return el; });
   enemies = enemyDefs.map(d => ({ ...mkEl({ side: 'red', ...d }, d.wpns, d.form), seen: false, spotted: false, last: 0, engaged: false }));
-  turn = 1; phase = 'plan'; simT = 0; clock = 0; sel = null; tracers = []; dead = []; over = false; smokes = []; blasts = []; nades = []; tool = null; details = false;
+  turn = 1; phase = 'plan'; simT = 0; clock = 0; sel = null; tracers = []; dead = []; over = false; smokes = []; blasts = []; nades = []; missiles = []; trails = []; tool = null; details = false;
   explored.getContext('2d').clearRect(0, 0, explored.width, explored.height);
   document.getElementById('feed').innerHTML = '';
   fit(); cam.x = 210; cam.y = 860 + 90 / cam.s; fogDirty = true; ui();

@@ -70,7 +70,11 @@ const up = e => {
   if (mode === 'los') { losPrev = null; mode = ptrs.size ? 'none' : null; ui(); return; }
   if (mode === 'sector' && sectorPrev) {
     if (sectorPrev.clear) { routeTeam.sector = null; toast(`${routeTeam.name}: all-round security`); }
-    else routeTeam.sector = { a: sectorPrev.a, w: Math.PI / 2 };
+    else {
+      const was = hasGuns(routeTeam) && !routeTeam.path.length && angOff(sectorPrev.a, gunArc(routeTeam).a) > 0.17;
+      routeTeam.sector = { a: sectorPrev.a, w: Math.PI / 2 };
+      if (was) { relayGuns(routeTeam, sectorPrev.a); toast(`${routeTeam.name} re-lays its guns: ${MG.setup} s to set up.`); }
+    }
     sectorPrev = null; mode = ptrs.size ? 'none' : null; ui(); return;
   }
   if (routeDrag && (mode === 'route' || mode === 'extend')) { routeDrag = false; ui(); revealRouteEnd(routeTeam); }

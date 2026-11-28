@@ -38,11 +38,11 @@ html,body{margin:0;height:100%;background:#1b1f1a;color:var(--ink);font:15px/1.4
 #sheetRows{display:grid;gap:6px}
 .sh-row{display:grid;gap:2px}
 .sh-row small{font:500 11px/1.2 Barlow,sans-serif;color:var(--mute);letter-spacing:.04em;text-transform:uppercase}
-/* one card per element: tag + strength, state, ammo (yellow) and morale (green) bars */
-.teams{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.team{position:relative;text-align:left;padding:4px 8px 6px;display:grid;gap:1px;min-height:50px}
+/* one card per element (five across a 390 px phone): tag + strength, state, ammo (yellow) and morale (green) bars */
+.teams{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.team{position:relative;text-align:left;padding:4px 5px 6px;display:grid;gap:1px;min-height:50px}
 .team .n{display:flex;justify-content:space-between;align-items:baseline;gap:4px;white-space:nowrap}
-.team .n b{font:700 17px/1.1 'Barlow Condensed',sans-serif;letter-spacing:.02em}
+.team .n b{font:700 16px/1.1 'Barlow Condensed',sans-serif;letter-spacing:.02em}
 .team .n small{font:500 11px/1.1 Barlow,sans-serif;color:var(--mute)}
 .team .s{display:flex;justify-content:space-between;gap:4px;font:600 12px/1.2 Barlow,sans-serif;white-space:nowrap}
 .team .s i{font-style:normal;overflow:hidden;text-overflow:ellipsis}
@@ -50,8 +50,7 @@ html,body{margin:0;height:100%;background:#1b1f1a;color:var(--ink);font:15px/1.4
 .team .bars{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:2px}
 .team .bars .ammo{margin:0}
 .team.on{border-color:var(--acc);background:rgba(232,197,71,.16);box-shadow:inset 0 0 0 1px var(--acc)}
-.team.ord::after{content:'';position:absolute;top:6px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--acc)}
-.team.ord .n{padding-right:9px}
+.team.ord::after{content:'';position:absolute;top:3px;right:3px;width:6px;height:6px;border-radius:50%;background:var(--acc)}
 .team.c-pin,.team.c-broken{border-color:rgba(255,138,126,.8)}.team.c-supp{border-color:rgba(240,146,58,.8)}
 .team.c-dead{opacity:.45}.team.c-dead b{text-decoration:line-through}
 button{font:inherit;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px;min-height:44px;cursor:pointer;touch-action:manipulation}

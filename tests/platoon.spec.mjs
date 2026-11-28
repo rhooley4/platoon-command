@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openGame, place } from './helpers.mjs';
 
-test('platoon composition matches the MTOE data table: three 9-man squads and a 4-man HQ', async ({ page }) => {
+test('platoon composition matches the MTOE data table: three 9-man rifle squads, a 9-man weapons squad and a 4-man HQ', async ({ page }) => {
   const g = await openGame(page);
   const r = await page.evaluate(() => {
     const P = window.__pc, types = P.elementTypes();
@@ -13,17 +13,20 @@ test('platoon composition matches the MTOE data table: three 9-man squads and a 
     };
   });
   expect(r.els).toEqual(r.table);
-  expect(r.els.map(e => e.tag)).toEqual(['1st', '2nd', '3rd', 'HQ']);
+  expect(r.els.map(e => e.tag)).toEqual(['1st', '2nd', '3rd', 'Wpn', 'HQ']);
   for (const sq of r.els.slice(0, 3)) {
     // squad leader + Alpha (TL, GRN, AR, RFL) + Bravo (TL, GRN, AR, RFL), ATP 3-21.8
     expect(sq.roles).toEqual(['SL', 'TL', 'GRN', 'AR', 'RFL', 'TL', 'GRN', 'AR', 'RFL']);
     expect(sq.wpns).toEqual(['M4', 'M4', 'M4', 'M249', 'M4', 'M4', 'M4', 'M249', 'M4']);
   }
   expect(r.squadTeams).toEqual(['', 'A', 'A', 'A', 'A', 'B', 'B', 'B', 'B']);
-  expect(r.els[3].roles).toEqual(['PL', 'RTO', 'PSG', 'MED']);
-  expect(r.els[3].wpns).toEqual(['M4', 'M4', 'M4', 'M4']);
+  // weapons squad: WSL + two M240B gun teams (gunner, AG) + two Javelin teams (gunner, ammo bearer), ATP 3-21.8
+  expect(r.els[3].roles).toEqual(['WSL', 'MG', 'AG', 'MG', 'AG', 'JAV', 'AB', 'JAV', 'AB']);
+  expect(r.els[3].wpns).toEqual(['M4', 'M240', 'M4', 'M240', 'M4', 'M4', 'M4', 'M4', 'M4']);
+  expect(r.els[4].roles).toEqual(['PL', 'RTO', 'PSG', 'MED']);
+  expect(r.els[4].wpns).toEqual(['M4', 'M4', 'M4', 'M4']);
   const men = r.els.reduce((n, e) => n + e.wpns.length, 0);
-  expect(men).toBe(31);
+  expect(men).toBe(40);
   expect(r.enemyMen).toBeLessThan(men); // smaller than the platoon, but dug in
   g.check();
 });
@@ -93,7 +96,7 @@ test('enemy positions are out of buildings and dug in facing the start area', as
 test('casualty morale and suppression scale with element size', async ({ page }) => {
   const g = await openGame(page);
   const r = await page.evaluate(() => {
-    const P = window.__pc, sq = P.teams()[0], hq = P.teams()[3];
+    const P = window.__pc, sq = P.teams()[0], hq = P.teams().find(t => t.id === 'HQ');
     // a man who is already wounded and is hit again is killed
     const hit = el => { const s = el.soldiers[1], m0 = el.mor; s.st = 'w'; P.wound(el, s); return { lost: m0 - el.mor, killed: s.st === 'k' }; };
     const a = hit(sq), b = hit(hq);
@@ -111,7 +114,7 @@ test('casualty morale and suppression scale with element size', async ({ page })
 
 test('every element can be selected from the tray; a non-first element takes a drawn route', async ({ page }) => {
   const g = await openGame(page);
-  for (const id of ['1', '2', '3', 'HQ']) {
+  for (const id of ['1', '2', '3', 'WS', 'HQ']) {
     const card = page.locator(`#teams [data-t="${id}"]`);
     await card.click();
     expect(await page.evaluate(() => window.__pc.sel().id)).toBe(id);
@@ -144,7 +147,7 @@ const trayRules = r => {
   expect(r.page).toBeLessThanOrEqual(390);
   expect(r.left).toBeGreaterThanOrEqual(0);
   expect(r.right).toBeLessThanOrEqual(390);
-  expect(r.tops.length).toBe(4);
+  expect(r.tops.length).toBe(5);
   expect(new Set(r.tops).size).toBe(1); // one row of cards
   expect(Math.max(...r.rights)).toBeLessThanOrEqual(390);
   expect(r.overflow).toBeLessThanOrEqual(0); // no horizontal scrolling
@@ -156,7 +159,7 @@ test('tray fits a 390 px phone: by default only the cards and END TURN, at most 
   const r = await measureTray(page);
   trayRules(r);
   expect(r.height).toBeLessThanOrEqual(150); // was 246 px before the streamlined orders
-  expect(r.buttons.map(b => b.t)).toEqual(['1st9/9Calm', '2nd9/9Calm', '3rd9/9Calm', 'HQ4/4Calm', 'END TURN']);
+  expect(r.buttons.map(b => b.t)).toEqual(['1st9/9Calm', '2nd9/9Calm', '3rd9/9Calm', 'Wpn9/9Calm', 'HQ4/4Calm', 'END TURN']);
   g.check();
 });
 
@@ -165,7 +168,7 @@ test('with a squad and a route selected, the order bar fits too', async ({ page 
   await page.locator('#teams [data-t="1"]').click();
   const s = await measureTray(page);
   trayRules(s);
-  expect(s.buttons.map(b => b.t).slice(4)).toEqual(['Hold', 'Retreat', 'Smoke4 left', 'Details', 'END TURN']); // compact: no route yet
+  expect(s.buttons.map(b => b.t).slice(5)).toEqual(['Hold', 'Retreat', 'Smoke4 left', 'Details', 'END TURN']); // compact: no route yet
   const m = await page.evaluate(() => window.__pc.markers().find(m => m.id === '1'));
   await page.mouse.move(m.x, m.y); await page.mouse.down();
   await page.mouse.move(m.x + 50, m.y - 150, { steps: 10 }); await page.mouse.up();
@@ -228,7 +231,7 @@ test('seeded platoon fight runs several turns without errors', async ({ page }) 
   g.check();
 });
 
-test('win and loss count all five enemy elements and all four friendly elements', async ({ page }) => {
+test('win and loss count all five enemy elements and all five friendly elements', async ({ page }) => {
   const g = await openGame(page);
   const won = await page.evaluate(() => {
     const P = window.__pc; P.enemies().slice(0, 4).forEach(e => { e.dead = true; });
@@ -243,14 +246,14 @@ test('win and loss count all five enemy elements and all four friendly elements'
   await page.click('#again');
   const lost = await page.evaluate(() => {
     const P = window.__pc, ts = P.teams();
-    ts.slice(0, 3).forEach(t => { t.broken = true; });
+    ts.slice(0, 4).forEach(t => { t.broken = true; });
     const notYet = P.checkEnd();
-    ts[3].dead = true;
+    ts[4].dead = true;
     return { notYet, done: P.checkEnd(), stats: document.getElementById('endStats').textContent, title: document.getElementById('endTitle').textContent };
   });
   expect(lost.notYet).toBe(false);
   expect(lost.done).toBe(true);
   expect(lost.title).toBe('Platoon combat ineffective');
-  expect(lost.stats).toContain('1/4');
+  expect(lost.stats).toContain('1/5');
   g.check();
 });
