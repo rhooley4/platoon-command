@@ -6,6 +6,7 @@ import {
   planSupport, cancelSupport, supWhy, supUsed, etaTxt, cpIncome
 } from '../sim/index.js';
 import { app, cam, T, E, $ } from './app.js';
+import { updateButton } from './replay.js';
 import { STATE_TXT, RATE_TXT, toW, clampCam, routeLen, legsOf, legName, legOrder, turnReach, layoutMarkers } from './render.js';
 
 let toastTimer;
@@ -38,6 +39,7 @@ const SHEET_TXT = { careful: 'Careful', normal: 'Normal', rush: 'Rush', move: 'M
 $('sheetRows').innerHTML = Object.entries(SHEET).map(([k, vs]) => `<div class="sh-row"><small>${{ pace: 'Pace', mv: 'Movement', roe: 'Fire', rate: 'Rate' }[k]}</small><div class="seg" style="grid-template-columns:repeat(${vs.length},minmax(0,1fr))" data-k="${k}">${vs.map(v => `<button data-v="${v}">${SHEET_TXT[v]}</button>`).join('')}</div></div>`).join('');
 export function ui() {
   const S = app.S, sel = app.sel;
+  if (S.replay) { $('turn').innerHTML = `Turn <b>${S.turn}</b> · Replay`; return; } // replay mode (replay.js) has its own bar
   const clockTxt = S.phase === 'exec' ? ` 0:${String(Math.max(0, Math.ceil(TURN - S.simT))).padStart(2, '0')}` : '';
   $('turn').innerHTML = `Turn <b>${S.turn}</b> · ${S.phase === 'exec' ? 'Executing' + clockTxt : S.phase === 'over' ? 'Ended' : 'Planning'}`;
   $('contacts').textContent = `Contacts ${E().filter(e => e.spotted).length}/${E().length}`;
@@ -69,6 +71,7 @@ export function ui() {
   $('supSheet').hidden = !app.supOpen;
   if (app.supOpen) renderSupport();
   $('go').disabled = S.phase !== 'plan';
+  updateButton();
   $('go').textContent = S.phase === 'exec' ? 'RUNNING' : S.phase === 'over' ? 'GAME OVER' : 'END TURN';
   const se = sel && sel.mode === 'suppress' && E().find(e => e.id === sel.suppId);
   const SS = app.supTool && SUPPORT[app.supTool];

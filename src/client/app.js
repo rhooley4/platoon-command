@@ -10,7 +10,8 @@ export const app = {
   lastGesture: null, lastTapTeam: null, routeDrag: false, holdTimer: null,
   legIds: {},        // per element: the leg number new waypoints get (planning only)
   tracers: [], blasts: [], trails: [],              // effects, from sim events
-  fogDirty: true, acc: 0                            // fog canvas needs a repaint; unspent real time for ticks
+  fogDirty: true, acc: 0,                           // fog canvas needs a repaint; unspent real time for ticks
+  rec: null          // the running turn's replay recorder (src/sim/record.js)
 };
 export const V = { W: 0, H: 0, dpr: 1, minS: 0.3 };  // canvas size (CSS px), pixel ratio, minimum zoom
 export const cam = { x: 330, y: 700, s: 1 };

@@ -205,7 +205,8 @@ export function drawCapacity() {
 // Objectives: a 50 m ring and a flag, coloured by who holds it (blue, red, or grey for nobody)
 export function drawObjectives() {
   for (const o of OBJECTIVES) {
-    const h = objHolder(app.S, o), col = h === 'blue' ? '#6fa0ff' : h === 'red' ? '#ff6a5a' : '#dcd6c0', [x, y] = toS(o.x, o.y), r = OBJ_R * cam.s;
+    const h = app.S.replay ? app.S.holders[o.id] ?? null : objHolder(app.S, o), // a replay shows the recorded holders
+      col = h === 'blue' ? '#6fa0ff' : h === 'red' ? '#ff6a5a' : '#dcd6c0', [x, y] = toS(o.x, o.y), r = OBJ_R * cam.s;
     ctx.strokeStyle = col; ctx.globalAlpha = 0.8; ctx.lineWidth = 2; ctx.setLineDash([10, 6]); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y + 8); ctx.lineTo(x, y - 14); ctx.stroke();
     ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x + 12, y - 10); ctx.lineTo(x, y - 6); ctx.closePath(); ctx.fill();
@@ -288,7 +289,7 @@ export function draw() {
   for (const d of app.S.dead) { if (!d.seen.blue) continue; const [x, y] = toS(d.x, d.y), k = Math.max(3, cam.s * 2.5); ctx.strokeStyle = d.side === 'blue' ? '#26407a' : '#7a2a22'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - k, y - k); ctx.lineTo(x + k, y + k); ctx.moveTo(x + k, y - k); ctx.lineTo(x - k, y + k); ctx.stroke(); }
   if (app.losPrev) drawLos();
   for (const t of T()) if (t.sector && !t.dead && !(app.sectorPrev && t === app.routeTeam)) drawSector(t, t === app.sel);
-  for (const t of T()) if (hasGuns(t) && !t.dead && !t.sector && !t.path.length && !(app.sectorPrev && t === app.routeTeam)) drawGunArc(t, t === app.sel);
+  for (const t of T()) if (!app.S.replay && hasGuns(t) && !t.dead && !t.sector && !t.path.length && !(app.sectorPrev && t === app.routeTeam)) drawGunArc(t, t === app.sel);
   if (app.sectorPrev && app.routeTeam) {
     const an = anchorOf(app.routeTeam), [x, y] = toS(an.x, an.y);
     if (app.sectorPrev.clear) { ctx.strokeStyle = '#e8c547'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(x, y, 60, 0, 7); ctx.stroke(); ctx.setLineDash([]); label('ALL ROUND', x, y - 68, '#e8c547', 13); }
@@ -317,7 +318,7 @@ export function draw() {
   }
   // Javelins in flight: a smoke trail from the launcher to the missile; trails linger briefly after impact
   for (const m of app.S.missiles) {
-    const f = Math.min(1, (app.S.clock - m.t0) / (m.t1 - m.t0)), [ax, ay] = toS(m.x0, m.y0), [bx, by] = toS(missileAim(app.S, m).x, missileAim(app.S, m).y), hx = ax + (bx - ax) * f, hy = ay + (by - ay) * f;
+    const f = Math.min(1, (app.S.clock - m.t0) / (m.t1 - m.t0)), [ax, ay] = toS(m.x0, m.y0), aim = m.aim || missileAim(app.S, m), [bx, by] = toS(aim.x, aim.y), hx = ax + (bx - ax) * f, hy = ay + (by - ay) * f;
     ctx.strokeStyle = 'rgba(235,235,230,.85)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(hx, hy); ctx.stroke();
     ctx.fillStyle = '#ffb04a'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(hx, hy, 4, 0, 7); ctx.fill(); ctx.stroke();
   }
