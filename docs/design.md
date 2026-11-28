@@ -79,6 +79,7 @@ Implemented:
 - **Line-of-sight preview:** press and hold empty ground.
 - **Command tray:** by default only one compact card per element (five across a phone: tag, strength and wounded, state, ammo and morale bars, a dot when it has orders), a hint and END TURN (about 120 px tall). Selecting a squad adds its actions left of END TURN (Hold or Clear, Retreat, Smoke, Details) and the hint moves on top; with a route, the order bar (five presets) slides in above the cards. Tap the selected card again to deselect. After a route is drawn the map pans so its end stays above the tray.
 - **Map markers:** tagged 1st, 2nd, 3rd, Wpn, HQ. The weapons squad's gun arc is drawn as a faint orange wedge when it has no sector. Overlapping markers (zoomed out) are spread apart with a leader line; a tap picks the nearest marker.
+- **Sound (`src/client/audio.js`, client only):** all synthesized with Web Audio, no files. Weapon reports by type (M4/AK cracks, M249/RPK and M240/PKM bursts), friendly and enemy subtly different, quieter and duller with distance from the view centre and when zoomed out (a shooter the side cannot see is heard as a distant, unplaced report); grenade, Javelin launch and impact, 60mm and 120mm mortar, 30mm gun run, smoke hiss; a squelch and beeps for important radio messages (contact, man down, broken, rallied, support arriving); wind and birds while planning, ducked during the turn; button ticks and an END TURN cue. At most 12 voices at once; rapid shots merge. Speaker toggle in the top bar (remembered); volume and an optional radio voice (speech, off by default) in the help card. Starts on the first tap. Driven only by sim events; never touches the sim's RNG.
 - **Win/loss:** win when every enemy element is destroyed or has withdrawn; lose when every friendly element is destroyed or broken.
 - **Balance guards (seeded tests):** a three-squad frontal rush on the village fails (not cleared, at least 25% killed; 14–24 of 27 KIA with E5 garrisoning the village south house; the weapons squad's Javelins only fire when ordered); suppressing the village wall position from the west woods while a second squad works onto its open west flank destroys it at low cost.
 
@@ -126,7 +127,7 @@ cost, limit and range checks. An element left out keeps its orders.
 
 The sim reports what happens through `emit(S, type, payload)` (also `S.emit`); `on(S, fn)` subscribes. Every event
 has `t` (game clock) and `vis` (which sides may see it). The client turns them into the radio log, tracers, bursts
-and missile trails (and, with #18, sound); `resolveTurn` returns the turn's events for the server. Names are stable:
+and missile trails, and sound (`src/client/audio.js`); `resolveTurn` returns the turn's events for the server. Names are stable:
 add new ones, don't rename.
 
 | Event | Payload | Seen by |

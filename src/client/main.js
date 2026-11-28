@@ -16,6 +16,7 @@ import { app, V, cam, T, E, $ } from './app.js';
 import { resize, fit, clampCam, paintTerrain, paintFog, clearExplored, effect, draw, toS, toW, layoutMarkers, enemyMark, turnReach, legsOf } from './render.js';
 import { ui, toast, log, clearLog, resetTray, selectEl, showEnd } from './ui.js';
 import { teamAt, plan } from './input.js';
+import { initAudio, audioEvent, audioHooks } from './audio.js';
 
 const SIMX = 6; // game seconds per real second while a turn plays out
 
@@ -27,6 +28,7 @@ function show(S) {
     else if (ev.type === 'end') showEnd(ev);
     else effect(ev);
   });
+  on(S, audioEvent); // sound (client only)
   app.sel = null; app.tool = null; app.details = false; app.supTool = null; app.supLine = null; app.supOpen = false;
   app.tracers = []; app.blasts = []; app.trails = []; app.legIds = {}; app.acc = 0;
   clearExplored(); clearLog(); resetTray();
@@ -69,6 +71,7 @@ window.addEventListener('resize', () => { resize(); clampCam(); });
 resize(); paintTerrain(); reset();
 document.fonts && document.fonts.ready.then(paintTerrain);
 requestAnimationFrame(frame);
+initAudio();
 
 // Test hooks: used by tests/*.spec.mjs. Keep these stable; add new ones rather than renaming.
 const S = () => app.S, el = id => T().find(t => t.id === id), foe = id => E().find(e => e.id === id);
@@ -109,5 +112,7 @@ window.__pc = {
   api: sim, state: () => S(), hash: () => hashState(S()), toJSON: () => toJSON(S()), load: str => show(fromJSON(str)),
   newGame: seed => show(newGame({ seed })), extractOrders: side => extractOrders(S(), side || 'blue'),
   resolveTurn: orders => { const r = resolveTurn(S(), orders || { blue: extractOrders(S(), 'blue'), red: aiOrders(S(), 'red') }); turnDone(); return r; },
-  sideView: side => viewFor(S(), side || 'blue')
+  sideView: side => viewFor(S(), side || 'blue'),
+  // sound (src/client/audio.js): subscribe to the shown game's events; audio state, play an event, tick, mute
+  onEmit: f => on(S(), f), ...audioHooks
 };
