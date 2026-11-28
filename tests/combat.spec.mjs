@@ -51,7 +51,7 @@ test('smoke blocks line of sight', async ({ page }) => {
 // Since the weapons squad (it stays in the assembly area here, ~540 m out, and its Javelins engage the walled village
 // squad on their own once it is spotted, its guns add suppression), the rush costs 8-23 KIA but still never clears.
 // Since garrisons (E5 holds the village south house instead of the east field wall): 10-21 KIA, never clears.
-// Since Javelins became command-operated only (owner decision; none are ordered here): 14-24 KIA, never clears.
+// Since Javelins became command-operated only (owner decision; none are ordered here): 14-24 KIA, never clears. Garrisons spotted at 150 m: unchanged.
 const SQUADS = ['1', '2', '3'];
 test('frontal rush on the village fails', async ({ page }) => {
   test.setTimeout(180_000); // 8 seeds of up to 600 s each; ~60 s with five elements and garrisons

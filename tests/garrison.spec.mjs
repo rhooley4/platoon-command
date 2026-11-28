@@ -134,9 +134,9 @@ test('counters: grenades and Javelins still hurt a garrisoned enemy', async ({ p
   expect(n.cover).toBe('heavy');
   expect(n.thrown).toBeGreaterThan(0);
   expect(n.hurt).toBeGreaterThan(0);
-  // Javelin: the weapons squad 150 m south, no gun or rifle fire
+  // Javelin: the weapons squad ~120 m south (garrisons are spotted only inside 150 m), no gun or rifle fire
   await page.evaluate(() => { window.__pc.seed(6); window.__pc.reset(); });
-  await place(page, 'WS', 617, 650);
+  await place(page, 'WS', 617, 620);
   const j = await page.evaluate(() => {
     const P = window.__pc, t = P.teams().find(t => t.id === 'WS'), E5 = P.enemies().find(e => e.id === 'E5');
     for (const e of P.enemies()) if (e !== E5) e.dead = true;
@@ -146,5 +146,24 @@ test('counters: grenades and Javelins still hurt a garrisoned enemy', async ({ p
   });
   expect(j.fired).toBeGreaterThan(0);
   expect(j.hurt).toBeGreaterThan(0);
+  g.check();
+});
+
+// Owner decision: a garrison is harder to spot than a squad lying in the open (150 m vs 200 m), unless it fires.
+test('garrisoned squads are spotted only within 150 m unless they fire', async ({ page }) => {
+  const g = await openGame(page);
+  const r = await page.evaluate(() => {
+    const P = window.__pc, E5 = P.enemies().find(e => e.id === 'E5'), t = P.teams()[0];
+    const at = (x, y) => { t.x = x; t.y = y; return P.sees(t, E5); };
+    const out = {};
+    for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0], [0, -1], [-0.7, 0.7], [0.7, 0.7]]) {
+      const far = at(E5.x + dx * 180, E5.y + dy * 180), near = at(E5.x + dx * 130, E5.y + dy * 130);
+      if (!far && near) { out.ok = true; break; } // found a clear line of sight: hidden at 180 m, seen at 130 m
+    }
+    E5.lastFire = P.clock(); out.firedFar = at(t.x + (t.x - E5.x) * 0.38, t.y + (t.y - E5.y) * 0.38); // ~180 m out on the same line
+    return out;
+  });
+  expect(r.ok).toBe(true);
+  expect(r.firedFar).toBe(true);
   g.check();
 });

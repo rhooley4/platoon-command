@@ -32,7 +32,8 @@ const fired = el => clock - el.lastFire < 6;
 function sees(a, b) {
   if (a.dead || b.dead) return false;
   const d = Math.hypot(a.x - b.x, a.y - b.y), cov = coverAt(b.x, b.y);
-  let maxR = cov === 'woods' ? 110 : cov === 'building' ? 220 : !moving(b) ? 200 : b.pace === 'careful' ? 220 : b.pace === 'rush' ? RANGE : 300;
+  // garrisoned squads are hard to spot: 150 m (owner decision), shorter than a squad lying still in the open (200 m)
+  let maxR = garrisoned(b) ? 150 : cov === 'woods' ? 110 : cov === 'building' ? 220 : !moving(b) ? 200 : b.pace === 'careful' ? 220 : b.pace === 'rush' ? RANGE : 300;
   if (fired(b)) maxR = RANGE;
   const skip = cov === 'woods' ? 10 : cov === 'building' ? 14 : 0;
   return d <= maxR && losEl(a, b, skip, coverAt(a.x, a.y) === 'building' ? 10 : 0);
