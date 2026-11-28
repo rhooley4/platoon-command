@@ -38,7 +38,7 @@ test('press-and-hold on a route end sets a sector of fire', async ({ page }) => 
 
 test('queued legs: rush across open ground, then careful', async ({ page }) => {
   const g = await openGame(page);
-  await place(page, '1A', 150, 880);
+  await place(page, '1', 150, 880);
   const reach = await page.evaluate(() => {
     const t = window.__pc.teams()[0];
     t.path = [{ x: 235, y: 790, pace: 'rush', mv: 'move', leg: 0 }, { x: 300, y: 745, pace: 'careful', mv: 'contact', leg: 1 }];

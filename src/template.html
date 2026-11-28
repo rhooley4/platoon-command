@@ -16,15 +16,14 @@
 <div class="top">
   <div class="pill" id="turn">Turn <b>1</b> · Planning</div>
   <div class="grow"></div>
-  <div class="pill" id="contacts">Contacts 0/6</div>
+  <div class="pill" id="contacts">Contacts 0/5</div>
   <button class="pill help-btn" id="helpBtn" aria-label="How to play">?</button>
 </div>
 <div id="feed" aria-live="polite"></div>
 <div class="toast" id="toast" role="status"></div>
 
 <div class="tray">
-  <div class="chips" id="teams" role="group" aria-label="Platoon elements"></div>
-  <div id="selCard"></div>
+  <div class="teams" id="teams" role="group" aria-label="Platoon elements"></div>
   <div class="row">
     <div class="seg" id="pace" role="group" aria-label="Order">
       <button data-p="careful">Careful</button><button data-p="normal">Normal</button><button data-p="rush">Rush</button><button data-p="suppress">Suppress</button>
@@ -45,22 +44,22 @@
   <div class="card">
     <h1>Platoon Command</h1>
     <p class="sub">Phase 2 prototype · contact and fire</p>
-    <p>You lead an infantry rifle platoon: three rifle squads, each split into Alpha and Bravo fire teams (1/A, 1/B, 2/A … 3/B), plus the platoon leader with his radio operator (PL) and the platoon sergeant with the medic (PSG). Four enemy rifle teams, an outpost and a machine gun team hold Kalden village and the ground around it. Destroy them or make them withdraw. An enemy team that breaks twice, or breaks after losing half its men, leaves the fight.</p>
+    <p>You lead an infantry rifle platoon: 1st, 2nd and 3rd Squad (nine men each: a squad leader and two four-man fire teams, each with a light machine gun) and the platoon HQ (platoon leader, radio operator, platoon sergeant and medic). You give orders to whole squads; the soldiers spread out in formation and each one fights, takes cover and gets hit on his own. Two enemy rifle squads, a machine gun team and a small outpost hold Kalden village and the ground east of it, with another rifle squad in the north woods. Destroy them or make them withdraw. An enemy element that breaks twice, or breaks after losing half its men, leaves the fight.</p>
     <ol>
-      <li><b>Pick an element</b> from the strip at the bottom (swipe it sideways to reach HQ), or tap its marker on the map. The card below the strip shows the selected element's status, orders, ammo and morale; a yellow dot on a chip means it has orders. Dashed rings show how far its rifles (M4) and light machine gun (M249) can reach. <b>Drag from it</b> to draw a route, or tap the map to add waypoints.</li>
+      <li><b>Pick a squad</b> from the cards at the bottom, or tap its marker on the map. Each card shows strength, state, and two bars: <b style="color:#e8c547">ammo</b> and <b style="color:#7cc576">morale</b>. A yellow dot means the squad has orders. Dashed rings show how far its rifles (M4) and light machine guns (M249) reach. <b>Drag from it</b> to draw a route, or tap the map to add waypoints.</li>
       <li><b>Pick a pace.</b> Rush is fast but exposed; Careful is slow but harder to spot and hit.</li>
       <li><b>Queue legs.</b> Drag from the end of a route to add another leg. Pace and Movement always set the last leg, so you can rush across open ground, then go careful once in the woods. Rush draws thick, careful draws dotted.</li>
-      <li><b>Movement mode.</b> <b>Move</b> keeps going under fire. <b>To contact</b> halts and returns fire the moment the team spots a new enemy or comes under fire. <b>Assault</b> fires on the move and is hard to pin: use it for the final push.</li>
-      <li><b>Sector of fire.</b> Press and hold the end of a route (or the team, if it has no route) until an arc appears. Drag to aim it, release to set. Release on the point itself to clear it. Dragging from a route's end without holding extends the route.</li>
-      <li><b>Suppress</b> makes the team stay put and fire on a spot you tap, pinning anyone there so other elements can move.</li>
-      <li><b>Fire controls.</b> <b>Posture</b>: fire at will, return fire only, or hold fire (shoot only inside 100 m, so you stay hidden). <b>Rate</b>: sustained, rapid (more suppression, burns ammo), or aimed (fewer rounds, more hits). <b>Smoke</b>: tap it, then tap within 40 m to throw a grenade. The cloud blocks sight both ways for about 90 seconds. Each team carries two.</li>
+      <li><b>Movement mode.</b> <b>Move</b> keeps going under fire. <b>To contact</b> halts and returns fire the moment the squad spots a new enemy or comes under fire. <b>Assault</b> fires on the move and is hard to pin: use it for the final push.</li>
+      <li><b>Sector of fire.</b> Press and hold the end of a route (or the squad, if it has no route) until an arc appears. Drag to aim it, release to set. Release on the point itself to clear it. Dragging from a route's end without holding extends the route.</li>
+      <li><b>Suppress</b> makes the squad stay put and fire on a spot you tap, pinning anyone there so other elements can move.</li>
+      <li><b>Fire controls.</b> <b>Posture</b>: fire at will, return fire only, or hold fire (shoot only inside 100 m, so you stay hidden). <b>Rate</b>: sustained, rapid (more suppression, burns ammo), or aimed (fewer rounds, more hits). <b>Smoke</b>: tap it, then tap within 40 m to throw a grenade. The cloud blocks sight both ways for about 90 seconds. Each squad carries four.</li>
       <li><b>Cover is directional.</b> Walls and buildings protect only when they sit between you and the shooter, so flanking matters. Shields on the map rate cover against the nearest known enemy: <b style="color:#7cc576">green</b> heavy, <b style="color:#e8c547">yellow</b> light, <b style="color:#ff8a7e">red</b> none, grey = cover nearby but no known threat. Low stone walls stop bullets but don't block sight.</li>
       <li><b>Line of sight.</b> Press and hold empty ground to see everything visible from that spot, and which known enemies could see it. Drag to move the check; release to close.</li>
-      <li><b>Retreat.</b> The team sprints back to the rally point (RP). It can't fire, but it's half as likely to be hit and can't be pinned. Arriving resets its stress and restores some morale.</li>
-      <li><b>Stress and morale.</b> The bar under each marker is stress (suppression): green calm, yellow worried, orange suppressed, red pinned. The selected element's card shows ammo and morale; a chip's coloured underline is its stress.</li>
-      <li><b>End turn.</b> 60 seconds play out. Elements return fire on their own at any enemy they can see. When markers crowd together, they spread apart with a thin line back to where the soldiers really are.</li>
+      <li><b>Retreat.</b> The squad sprints back to the rally point (RP). It can't fire, but it's half as likely to be hit and can't be pinned. Arriving resets its stress and restores some morale.</li>
+      <li><b>Stress and morale.</b> The bar under each marker is stress (suppression): green calm, yellow worried, orange suppressed, red pinned. Squad cards show ammo and morale. A bigger element shrugs off a single casualty or burst more easily than a small one.</li>
+      <li><b>End turn.</b> 60 seconds play out. Squads return fire on their own at any enemy they can see. When markers crowd together, they spread apart with a thin line back to where the soldiers really are.</li>
     </ol>
-    <p>Combat is lethal. Open ground gets people killed; woods, walls and lying still save them. Teams under heavy fire become <b>suppressed</b>, then <b>pinned</b> (they stop moving). Losses and pinning wear down morale until a team <b>breaks</b> and falls back. You lose when every element is destroyed or broken.</p>
+    <p>Combat is lethal. Open ground gets people killed; woods, walls and lying still save them. Squads under heavy fire become <b>suppressed</b>, then <b>pinned</b> (they stop moving). Losses and pinning wear down morale until a squad <b>breaks</b> and falls back. You lose when every squad and the HQ are destroyed or broken.</p>
     <div class="key">
       <span><i class="sw" style="background:#0e120e"></i>Never seen</span>
       <span><i class="sw" style="background:#6b6a5a"></i>Seen before</span>
