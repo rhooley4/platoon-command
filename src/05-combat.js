@@ -233,22 +233,18 @@ function burst(n, R = NADE) {
 // ---- Javelin teams (weapons squad) ----
 // range check from a launcher to a point: 'min' inside 65 m, 'max' beyond 2,000 m, else 'ok'
 const javelinCheck = (a, b) => { const d = dist(a, b); return d < JAV.min ? 'min' : d > JAV.max ? 'max' : 'ok'; };
-// targets worth a missile when the gunners choose for themselves: enemies in heavy cover from the squad
-const javWorthy = (e, t) => coverFrom(e, t) === 'heavy';
-// Rule: each Javelin team (any surviving member takes the launcher) fires on its own once its squad has stood still
-// for 4 s, is not pinned and may fire (not on Sneak / hold fire; return fire only when shot at), at a seen enemy in
-// range that has heavy cover from the squad. The enemy the player tapped to suppress is the priority target and is
-// engaged whatever its cover or the fire posture. One missile in the air per target; 20 s to reload.
+// Rule (owner decision: Javelins are command-operated only): a Javelin team fires ONLY at the enemy the player
+// tapped for this squad (its suppress target), never on its own. Any surviving team member takes the launcher. It
+// fires once the squad has stood still for 4 s and is not pinned, whatever the fire posture (the tap is the order).
+// One missile in the air per target; 20 s to reload.
 function javelinStep(t) {
   if (!t.jav || t.dead || t.broken || t.retreat || moving(t) || stateOf(t) === 'pin' || t.stillT < JAV.lock) return;
   const prio = t.mode === 'suppress' && t.suppId ? enemies.find(e => e.id === t.suppId && !e.dead) : null;
-  const free = t.roe === 'free' || (t.roe === 'ret' && clock - t.lastIn <= 10);
   for (const j of t.jav) {
     if (j.left <= 0 || clock - j.t < JAV.gap) continue;
     const s = t.soldiers.find(q => q.team === j.team && q.st !== 'k'); if (!s) continue;
     const ok = e => e && !e.dead && e.seen && javelinCheck(s, e) === 'ok' && losEl(garrisoned(t) ? t : s, e, coverAt(e.x, e.y) === 'woods' ? 10 : 14) && !missiles.some(m => m.tgt === e);
-    let tgt = ok(prio) ? prio : null;
-    if (!tgt && free) { let bd = 1e9; for (const e of enemies) if (ok(e) && javWorthy(e, t) && dist(s, e) < bd) { bd = dist(s, e); tgt = e; } }
+    const tgt = ok(prio) ? prio : null;
     if (!tgt) continue;
     const vs = alive(tgt), v = vs[rand() * vs.length | 0];
     j.left--; j.t = clock; t.lastFire = clock;

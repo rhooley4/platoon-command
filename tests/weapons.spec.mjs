@@ -136,6 +136,7 @@ test('Javelin: a hit on an enemy behind a wall causes casualties despite heavy c
     const P = window.__pc, t = P.teams().find(t => t.id === 'WS'), E1 = P.enemies().find(e => e.id === 'E1');
     for (const s of t.soldiers) s.ammo = 0; // no gun or rifle fire: any harm comes from Javelins
     const cover = P.coverFrom(E1, t);
+    P.suppress('WS', 'E1'); // Javelins are command-operated: the player taps the target
     P.sim(0.3);
     const inFlight = P.missiles().length, left0 = t.jav.reduce((n, j) => n + j.left, 0);
     P.sim(10);
@@ -151,14 +152,14 @@ test('Javelin: a hit on an enemy behind a wall causes casualties despite heavy c
   g.check();
 });
 
-test('Javelin: holds fire on Sneak / hold fire, but engages the enemy the player taps', async ({ page }) => {
+test('Javelin: never fires on its own (even on fire at will), only at the enemy the player taps', async ({ page }) => {
   const g = await openGame(page, { seed: 2 });
   await place(page, 'WS', 522, 620);
   await onlyE1(page);
   const r = await page.evaluate(() => {
     const P = window.__pc, t = P.teams().find(t => t.id === 'WS');
     for (const s of t.soldiers) s.ammo = 0;
-    t.roe = 'hold'; P.sim(10);
+    t.roe = 'free'; P.sim(10); // E1 is seen, in range and behind a wall, but nobody ordered a Javelin shot
     const held = t.jav.reduce((n, j) => n + j.left, 0);
     P.suppress('WS', 'E1'); P.sim(3);
     return { held, after: t.jav.reduce((n, j) => n + j.left, 0) };
