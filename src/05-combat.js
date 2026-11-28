@@ -145,8 +145,9 @@ function checkEnd() {
   const kia = teams.reduce((n, t) => n + t.soldiers.filter(s => s.st === 'k').length, 0), wia = teams.reduce((n, t) => n + t.soldiers.filter(s => s.st === 'w').length, 0);
   const ek = enemies.reduce((n, e) => n + e.soldiers.filter(s => s.st === 'k').length, 0);
   const $ = id => document.getElementById(id);
-  $('endTitle').textContent = won ? 'Objective clear' : 'Squad combat ineffective';
-  $('endSub').textContent = won ? `Kalden taken on turn ${turn}` : `Your squad could not continue the attack, turn ${turn}`;
-  $('endStats').innerHTML = [['Friendly KIA', kia], ['Friendly wounded', wia], ['Enemy KIA', ek], ['Enemy teams destroyed or withdrawn', `${enemies.filter(e => e.dead).length}/3`]].map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('');
+  const lostEl = teams.filter(t => t.dead).length, men = teams.reduce((n, t) => n + t.soldiers.length, 0);
+  $('endTitle').textContent = won ? 'Objective clear' : 'Platoon combat ineffective';
+  $('endSub').textContent = won ? `Kalden taken on turn ${turn}` : `Your platoon could not continue the attack, turn ${turn}`;
+  $('endStats').innerHTML = [['Friendly KIA', `${kia}/${men}`], ['Friendly wounded', wia], ['Friendly elements destroyed', `${lostEl}/${teams.length}`], ['Enemy KIA', ek], ['Enemy teams destroyed or withdrawn', `${enemies.filter(e => e.dead).length}/${enemies.length}`]].map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('');
   $('end').hidden = false; ui(); return true;
 }

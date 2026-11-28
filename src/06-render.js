@@ -169,15 +169,40 @@ function draw() {
     if (!e.seen) label(`last seen T${e.last}`, x, my + 27, '#c9c2a8', 12);
     else { stressBar(x, my + 17, e.sup); if (ST_COL[st]) label(STATE_TXT[st].toUpperCase(), x, my + 35, ST_COL[st], 12); }
   }
-  for (const t of teams) {
-    if (t.dead) continue;
-    const [x, y] = toS(t.x, t.y - 4 / Math.max(cam.s, .5)), my = y - 22, st = stateOf(t);
+  const marks = layoutMarkers();
+  marks.sort((a, b) => (a.t === sel) - (b.t === sel)); // selected marker on top
+  for (const { t, x, y: my, ax, ay } of marks) {
+    const st = stateOf(t);
+    if (Math.hypot(x - ax, my - ay) > 6) { // pushed aside to stay readable: leader line back to the element
+      ctx.strokeStyle = 'rgba(220,232,255,.75)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(ax, ay + 22); ctx.lineTo(x, my + 10); ctx.stroke();
+      ctx.fillStyle = '#dce8ff'; ctx.beginPath(); ctx.arc(ax, ay + 22, 2.5, 0, 7); ctx.fill();
+    }
     if (t === sel) { ctx.strokeStyle = '#e8c547'; ctx.lineWidth = 3; ctx.strokeRect(x - 19, my - 14, 38, 28); }
     symbol(x, my, 30, 20, 'rgba(61,123,224,.92)', '#fff', false);
-    label(`1/${t.id}`, x, my - 16, '#dce8ff');
+    label(t.tag, x, my - 16, '#dce8ff');
     stressBar(x, my + 14, t.sup);
     if (phase === 'plan') shield(x + 26, my, coverRating(t));
     if (ST_COL[st]) label(STATE_TXT[st].toUpperCase(), x, my + 32, ST_COL[st], 12);
     else if (t.roe !== 'free') label(ROE_TXT[t.roe].toUpperCase(), x, my + 32, '#c9d2c0', 12);
   }
+}
+// Screen positions of friendly markers. Markers that would overlap (zoomed out, or elements bunched up)
+// are pushed apart so every tag stays readable; teamAt() hit-tests these same positions.
+// Each marker's box (px, around the symbol centre): tag above, stress bar below, plus the state label when shown.
+const markBox = t => { const tall = !!ST_COL[stateOf(t)] || t.roe !== 'free'; return { hw: tall ? 36 : 22, t: 28, b: tall ? 38 : 20 }; };
+function layoutMarkers() {
+  const m = teams.filter(t => !t.dead).map(t => { const [x, y] = toS(t.x, t.y - 4 / Math.max(cam.s, .5)); return { t, ax: x, ay: y - 22, x, y: y - 22, box: markBox(t) }; });
+  for (let k = 0; k < 16; k++) {
+    let moved = false;
+    for (let i = 0; i < m.length; i++) for (let j = i + 1; j < m.length; j++) {
+      const a = m[i], b = m[j], dx = b.x - a.x, dy = b.y - a.y;
+      const ox = a.box.hw + b.box.hw - Math.abs(dx), oy = dy >= 0 ? a.box.b + b.box.t - dy : b.box.b + a.box.t + dy;
+      if (ox <= 0 || oy <= 0) continue;
+      moved = true;
+      if (ox < oy) { const s = (dx >= 0 ? 1 : -1) * (ox / 2 + 0.5); a.x -= s; b.x += s; }
+      else { const s = (dy >= 0 ? 1 : -1) * (oy / 2 + 0.5); a.y -= s; b.y += s; }
+    }
+    if (!moved) break;
+  }
+  return m;
 }

@@ -14,12 +14,12 @@ test('cover is directional: a wall protects from the front, not the flank', asyn
 
 test('move to contact halts at the first new contact', async ({ page }) => {
   const g = await openGame(page);
-  await place(page, 'A', 300, 720);
+  await place(page, '1A', 300, 720);
   const r = await page.evaluate(() => {
     const P = window.__pc, A = P.teams()[0];
     A.path = (P.astar(A, { x: 470, y: 580 }) || []).map(p => ({ ...p, pace: 'rush', mv: 'contact', leg: 0 }));
     A.mv = 'contact'; P.beginExec(); P.sim(60);
-    return { left: A.path.length, x: A.x, y: A.y, spotted: P.enemies()[0].spotted };
+    return { left: A.path.length, x: A.x, y: A.y, spotted: P.enemies().some(e => e.spotted) };
   });
   expect(r.spotted).toBe(true);
   expect(r.left).toBe(0);
@@ -29,7 +29,7 @@ test('move to contact halts at the first new contact', async ({ page }) => {
 
 test('smoke blocks line of sight', async ({ page }) => {
   const g = await openGame(page);
-  await place(page, 'A', 420, 600);
+  await place(page, '1A', 420, 600);
   const r = await page.evaluate(() => {
     const P = window.__pc, A = P.teams()[0], E1 = P.enemies()[0];
     const before = P.los(A, E1, 14);
@@ -44,20 +44,27 @@ test('smoke blocks line of sight', async ({ page }) => {
 
 // Balance guard: charging a defended position across open ground should fail.
 // Seeded, so the result is deterministic; if a change flips it, that change altered balance.
+// The full platoon's six rifle fire teams rush the village south edge abreast; PL and PSG stay back.
+// A platoon attack "fails" when Kalden is not cleared and the rifle squads lose at least a quarter
+// of their 24 men killed. (The one-squad version counted a failure only when every team was
+// combat ineffective; with three squads a few teams usually survive the charge, but it never wins.)
 test('frontal rush on the village fails', async ({ page }) => {
   const g = await openGame(page);
-  const fails = await page.evaluate(() => {
-    const P = window.__pc; let fails = 0;
+  const r = await page.evaluate(() => {
+    const P = window.__pc; let fails = 0, cleared = 0;
+    const goals = { '1A': [480, 480], '1B': [505, 500], '2A': [540, 500], '2B': [570, 505], '3A': [610, 560], '3B': [640, 565] };
     for (let i = 0; i < 8; i++) {
       P.seed(100 + i); P.reset();
-      const [A, B] = P.teams();
-      A.path = P.astar(A, { x: 500, y: 470 }); A.pace = 'rush';
-      B.path = P.astar(B, { x: 540, y: 500 }); B.pace = 'rush';
-      P.sim(600, () => P.teams().every(t => t.dead || t.broken) || P.enemies().every(e => e.dead));
-      if (P.teams().every(t => t.dead || t.broken || t.soldiers.filter(s => s.st !== 'k').length <= 2)) fails++;
+      const rifles = P.teams().filter(t => goals[t.id]);
+      for (const t of rifles) { const [x, y] = goals[t.id]; t.path = P.astar(t, { x, y }); t.pace = 'rush'; }
+      P.sim(600, () => rifles.every(t => t.dead || t.broken) || P.enemies().every(e => e.dead));
+      const won = P.enemies().every(e => e.dead), kia = rifles.reduce((n, t) => n + t.soldiers.filter(s => s.st === 'k').length, 0);
+      if (won) cleared++;
+      if (!won && kia >= 6) fails++;
     }
-    return fails;
+    return { fails, cleared };
   });
-  expect(fails).toBeGreaterThanOrEqual(5); // currently 6 of 8 with these seeds
+  expect(r.cleared).toBe(0); // currently 0 of 8 with these seeds
+  expect(r.fails).toBeGreaterThanOrEqual(6); // currently 7 of 8 with these seeds
   g.check();
 });

@@ -30,9 +30,15 @@ then watch both plans play out at once.
 
 ## Current prototype (Phase 2, single player)
 
-1st Squad (Alpha and Bravo fire teams, 4 soldiers each: TL, grenadier, AR, rifleman) attacks
-three hidden enemy elements around Kalden village: a rifle team behind a wall (village SW corner),
-an MG team in the east treeline, a rifle team in the north woods.
+The player commands an IBCT rifle platoon (ATP 3-21.8), defined as data (`PLATOON` and
+`ELEMENT_TYPES` in `src/03-units.js`): 1st, 2nd and 3rd rifle squads, each as Alpha and Bravo
+fire teams (4 soldiers: TL, grenadier, AR, rifleman; M4, M4, M249, M4), plus PL + RTO and
+PSG + medic (2 soldiers each, M4s). Squad leaders are not modelled as separate soldiers yet; each
+squad fights as its two fire teams. The weapons squad (M240, Javelin) is still to come. The
+platoon starts spread across the southwest. Six hidden enemy elements hold Kalden village and the
+ground around it: rifle teams behind the village SW-corner wall and the village south wall, an
+MG team in the east treeline, a rifle team in the north woods, a rifle team behind a field wall
+at the east houses, and a 3-man outpost at the west wall.
 
 Implemented:
 
@@ -46,11 +52,14 @@ Implemented:
 - **Suppress order:** stay and fire on an area; suppresses anything within 35 m.
 - **Retreat:** sprint to the rally point, half as likely to be hit, cannot fire or be pinned; arriving resets stress.
 - **Line-of-sight preview:** press and hold empty ground.
+- **Command tray:** a sideways-scrolling strip of element chips grouped by squad (1st, 2nd, 3rd, HQ) shows each element's strength, stress and whether it has orders; the selected element's card below it shows status, route summary, ammo and morale.
+- **Map markers:** tagged 1/A … 3/B, PL, PSG. Overlapping markers are spread apart with a leader line; a tap picks the nearest marker.
+- **Win/loss:** win when every enemy element is destroyed or has withdrawn; lose when every friendly element is destroyed or broken.
 
 ## Roadmap
 
 1. Prototype: movement, line of sight, fog of war. **Done.**
-2. Infantry combat: full IBCT platoon (3 rifle squads, weapons squad with 2 M240 and 2 Javelin teams, PL and PSG), all orders. **In progress: one squad done.**
+2. Infantry combat: full IBCT platoon (3 rifle squads, weapons squad with 2 M240 and 2 Javelin teams, PL and PSG), all orders. **In progress: rifle squads, PL and PSG done; weapons squad next.**
 3. Multiplayer: server, WEGO turns, live and async play, invite links.
 4. Command points and support.
 5. Vehicles (SBCT Strykers, ABCT Bradleys) and brigade choice with perks.

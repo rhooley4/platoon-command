@@ -1,6 +1,8 @@
 // ---------- input ----------
 const ptrs = new Map(); let mode = null, start = null, moved = false, pinch = null, routeTeam = null, warned = 0;
-function teamAt(sx, sy) { let best = null, bd = 34; for (const t of teams) { if (t.dead) continue; const [x, y] = toS(t.x, t.y - 4 / Math.max(cam.s, .5)); const d = Math.min(Math.hypot(sx - x, sy - y), Math.hypot(sx - x, sy - (y - 22))); if (d < bd) { bd = d; best = t; } } return best; }
+// the element whose marker is nearest the touch (within 34 px); a touch on the soldiers themselves also counts,
+// but a drawn marker wins over another element's soldiers. Uses the decluttered marker layout the player sees.
+function teamAt(sx, sy) { let best = null, bd = 34; for (const m of layoutMarkers()) { const d = Math.min(Math.hypot(sx - m.x, sy - m.y), Math.hypot(sx - m.ax, sy - (m.ay + 22)) + 16); if (d < bd) { bd = d; best = m.t; } } return best; }
 function addPoint(t, wx, wy, drag) {
   const last = t.path.length ? t.path[t.path.length - 1] : t; let p = { x: wx, y: wy };
   if (cell(p.x, p.y) === 2 || cell(p.x, p.y) === 4) { if (drag) return; p = snapOpen(p); if (!p) return; }
