@@ -1,0 +1,152 @@
+// ---------- combat ----------
+const alive = el => el.soldiers.filter(s => s.st !== 'k');
+const stateOf = el => el.dead ? 'dead' : el.broken ? 'broken' : el.retreat ? 'retreat' : el.sup > (el.mv === 'assault' && el.path.length ? 92 : 75) ? 'pin' : el.sup > 40 ? 'supp' : el.sup > 20 ? 'worried' : 'steady';
+const STATE_TXT = { dead: 'Destroyed', broken: 'Broken', retreat: 'Retreating', pin: 'Pinned', supp: 'Suppressed', worried: 'Worried', steady: 'Calm' };
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function hitChance(firer, s, el, target, d) {
+  const w = WPN[s.w]; if (d > w.r) return 0;
+  let p = w.b * Math.pow(1 - d / w.r, 1.2);
+  p *= firer.sup > 75 ? 0.2 : firer.sup > 40 ? 0.5 : 1;
+  if (s.st === 'w') p *= 0.7;
+  if (firer.side === 'blue' && moving(firer)) p *= firer.mv === 'assault' ? 0.8 : 0.5;
+  p *= COVER_MUL[coverFrom(target, s)];
+  if (el.retreat) p *= 0.5;
+  p *= moving(el) ? (el.pace === 'rush' ? 1.2 : el.pace === 'careful' ? 0.85 : 1) : 0.55;
+  return p;
+}
+function wound(el, s) {
+  if (s.st === 'ok' && rand() > 0.35) { s.st = 'w'; el.mor -= 12; }
+  else { s.st = 'k'; el.mor -= 22; dead.push({ x: s.x, y: s.y, side: el.side, seenBy: el.side === 'blue' || el.seen }); }
+  el.sup = Math.min(100, el.sup + 20);
+  if (el.side === 'blue') log(`${el.name}: ${s.st === 'k' ? 'man down, KIA' : 'man wounded'}`, 'red');
+  else if (el.seen) log(`Hit on the ${el.name}${s.st === 'k' ? ', one down' : ''}`, 'blue');
+  if (!alive(el).length) { el.dead = true; el.path = []; log(el.side === 'blue' ? `${el.name} has been destroyed` : `${cap(el.name)} destroyed`, el.side === 'blue' ? 'red' : 'acc'); }
+}
+function incoming(el, amt) {
+  if (el.side === 'blue' && clock - el.lastIn > 10) log(`${el.name} taking fire!`, 'org');
+  el.lastIn = clock; el.sup = Math.min(100, el.sup + amt);
+}
+function addTracer(a, b, col) { if (tracers.length < 80) tracers.push({ x1: a.x, y1: a.y, x2: b.x + (rand() - .5) * 10, y2: b.y + (rand() - .5) * 10, t: performance.now(), col }); }
+
+function inSector(el, f) { if (!el.sector) return true; let d = Math.atan2(f.y - el.y, f.x - el.x) - el.sector.a; d = Math.atan2(Math.sin(d), Math.cos(d)); return Math.abs(d) <= el.sector.w / 2; }
+const teamAmmo = t => { const a = alive(t); const tot = a.reduce((n, s) => n + LOAD[s.w], 0); return tot ? a.reduce((n, s) => n + Math.max(0, s.ammo), 0) / tot : 0; };
+function pickTarget(el) {
+  const foes = el.side === 'blue' ? enemies : teams;
+  let best = null, bd = 1e9;
+  for (const f of foes) {
+    if (f.dead) continue;
+    const ok = el.side === 'blue' ? f.seen && inSector(el, f) && los(el, f, coverAt(f.x, f.y) === 'woods' ? 10 : 14) : sees(el, f);
+    const d = dist(el, f); if (ok && d < bd) { bd = d; best = f; }
+  }
+  return best;
+}
+function fireStep(el, dt) {
+  if (el.dead || el.broken || el.retreat) return;
+  let tgt = null, area = null;
+  if (el.side === 'blue' && el.mode === 'suppress' && el.supp && los(el, el.supp, 14)) area = el.supp;
+  else tgt = pickTarget(el);
+  if (el.side === 'red' && tgt && !el.engaged) {
+    if (dist(el, tgt) <= el.ambush || el.sup > 5) { el.engaged = true; if (el.seen) log(`${cap(el.name)} opens fire`, 'red'); }
+    else tgt = null;
+  }
+  if (el.side === 'blue' && el.mode === 'move' && el.mv === 'contact' && el.path.length && !el.broken && !el.retreat && ((tgt && !(el.startSeen || new Set()).has(tgt.id)) || (el.quiet && clock - el.lastIn < 1))) {
+    el.path = []; log(`${el.name}: contact! Halting, returning fire`, 'org');
+  }
+  if (el.side === 'blue' && tgt && !(el.mv === 'assault' && el.path.length)) {
+    if (el.roe === 'ret' && clock - el.lastIn > 10) tgt = null;
+    else if (el.roe === 'hold' && dist(el, tgt) > 100) tgt = null;
+  }
+  if (!tgt && !area) return;
+  const RT = el.side === 'blue' ? RATE[el.rate] : RATE.sustained;
+  const rateMul = (el.sup > 75 ? 0.5 : 1) * RT.r;
+  for (const s of el.soldiers) {
+    if (s.st === 'k') continue;
+    s.cd -= dt * rateMul * (s.st === 'w' ? 0.5 : 1);
+    if (s.cd > 0) continue;
+    if (s.ammo <= 0) { s.cd = 1; continue; }
+    const w = WPN[s.w]; s.cd = (0.7 + rand() * 0.6) / w.rate;
+    const aim = area || tgt, d = dist(s, aim);
+    if (d > w.r) continue;
+    el.lastFire = clock; s.ammo -= ROUNDS[s.w] || 0;
+    if (rand() < 0.5) addTracer(s, aim, el.side === 'blue' ? '#ffe27a' : '#ff6a4d');
+    if (area) {
+      for (const e of enemies) if (!e.dead && dist(e, area) < 35) { incoming(e, w.s * 0.8 * RT.s); const ts = alive(e); const v = ts[rand() * ts.length | 0]; if (rand() < hitChance(el, s, e, v, d) * 0.25 * RT.h) wound(e, v); }
+    } else {
+      incoming(tgt, w.s * RT.s);
+      const ts = alive(tgt); if (!ts.length) continue;
+      const v = ts[rand() * ts.length | 0];
+      if (rand() < hitChance(el, s, tgt, v, d) * RT.h) wound(tgt, v);
+    }
+  }
+  if (el.side === 'blue') {
+    const am = teamAmmo(el);
+    if (am < 0.25 && !el.lowAmmo) { el.lowAmmo = true; log(`${el.name} is low on ammo`, 'org'); }
+    if (am <= 0 && !el.noAmmo) { el.noAmmo = true; log(`${el.name} is out of ammo`, 'red'); }
+  }
+}
+function retreat(el) {
+  const foes = (el.side === 'blue' ? enemies.filter(e => e.spotted) : teams).filter(f => !f.dead);
+  let away = { x: 0, y: el.side === 'blue' ? 1 : -1 };
+  if (foes.length) { const f = foes.reduce((a, b) => dist(el, a) < dist(el, b) ? a : b), d = dist(el, f) || 1; away = { x: (el.x - f.x) / d, y: (el.y - f.y) / d }; }
+  const p = snapOpen({ x: Math.max(10, Math.min(M - 10, el.x + away.x * 80)), y: Math.max(10, Math.min(M - 10, el.y + away.y * 80)) });
+  el.path = p ? (astar(el, p) || [p]) : []; el.pace = 'normal'; el.mode = 'move'; el.supp = null;
+}
+function moraleStep(el, dt) {
+  if (el.dead) return;
+  if (clock - el.lastIn > 1.5) el.sup = Math.max(0, el.sup - 6 * dt);
+  el.mor += el.sup > 75 ? -0.6 * dt : el.sup < 20 ? 1 * dt : 0;
+  el.mor = Math.max(0, Math.min(100, el.mor));
+  if (!el.broken && el.mor <= 20 && el.side === 'red') {
+    el.breaks = (el.breaks || 0) + 1;
+    if (el.breaks >= 2 || alive(el).length * 2 <= el.soldiers.length) { el.dead = true; el.withdrawn = true; el.path = []; log(`${cap(el.name)} withdraws, out of the fight`, 'acc'); return; }
+  }
+  if (!el.broken && el.mor <= 20) { el.broken = true; retreat(el); log(el.side === 'blue' ? `${el.name} is broken and falling back` : `${cap(el.name)} breaks and falls back`, el.side === 'blue' ? 'red' : 'acc'); }
+  else if (el.broken && el.mor >= 45) { el.broken = false; if (el.side === 'blue') log(`${el.name} has rallied`, 'blue'); }
+}
+function moveStep(el, dt) {
+  if (el.dead) return;
+  const st = stateOf(el); let left = 0;
+  if (el.side === 'blue' && !el.retreat && !el.broken && el.path.length && el.path[0].pace) { el.pace = el.path[0].pace; el.mv = el.path[0].mv || el.mv; }
+  const wounded = el.soldiers.filter(s => s.st === 'w').length;
+  if (el.retreat) left = SPEED.rush * dt * Math.max(0.5, 1 - 0.15 * wounded);
+  else if (st !== 'pin' && el.mode === 'move') {
+    left = SPEED[el.pace] * dt * (st === 'supp' ? (el.mv === 'assault' ? 0.8 : 0.5) : 1) * Math.max(0.4, 1 - 0.2 * wounded);
+  }
+  const was = left > 0 && el.path.length;
+  while (left > 0 && el.path.length) {
+    const p = el.path[0], dx = p.x - el.x, dy = p.y - el.y, d = Math.hypot(dx, dy);
+    if (d > 0.01) el.h = Math.atan2(dy, dx);
+    if (d <= left) { el.x = p.x; el.y = p.y; left -= d; el.path.shift(); } else { el.x += dx / d * left; el.y += dy / d * left; left = 0; }
+  }
+  if (el.retreat && !el.path.length) { el.retreat = false; el.sup = 0; el.mor = Math.min(100, el.mor + 25); log(`${el.name} reached the rally point`, 'blue'); }
+  if (el.mode === 'suppress' && el.supp) el.h = Math.atan2(el.supp.y - el.y, el.supp.x - el.x);
+  el.stillT = was ? 0 : el.stillT + dt;
+  const k = Math.min(1, dt * 0.9);
+  el.soldiers.forEach((s, i) => { if (s.st === 'k') return; const f = formPos(el, (el.side === 'blue' ? FORM : EFORM)[i]); if (cell(f.x, f.y) === 2 || cell(f.x, f.y) === 4) { f.x = el.x; f.y = el.y; } s.x += (f.x - s.x) * k; s.y += (f.y - s.y) * k; });
+}
+function step(dt) {
+  clock += dt;
+  for (const t of teams) if (t.smokePlan && !t.dead && simT >= 2) {
+    let { x, y } = t.smokePlan; const d = Math.hypot(x - t.x, y - t.y);
+    if (d > 40) { x = t.x + (x - t.x) * 40 / d; y = t.y + (y - t.y) * 40 / d; }
+    smokes.push({ x, y, t0: clock + 2, dur: 90, seed: rand() * 6 }); t.smokes--; t.smokePlan = null; log(`${t.name} pops smoke`, 'blue');
+  }
+  smokes = smokes.filter(k => clock < k.t0 + k.dur);
+  const all = [...teams, ...enemies];
+  for (const el of all) moveStep(el, dt);
+  for (const el of all) fireStep(el, dt);
+  for (const el of all) moraleStep(el, dt);
+}
+function checkEnd() {
+  const won = enemies.every(e => e.dead), lost = teams.every(t => t.dead || t.broken);
+  if (!won && !lost) return false;
+  over = true; phase = 'over';
+  const kia = teams.reduce((n, t) => n + t.soldiers.filter(s => s.st === 'k').length, 0), wia = teams.reduce((n, t) => n + t.soldiers.filter(s => s.st === 'w').length, 0);
+  const ek = enemies.reduce((n, e) => n + e.soldiers.filter(s => s.st === 'k').length, 0);
+  const $ = id => document.getElementById(id);
+  $('endTitle').textContent = won ? 'Objective clear' : 'Squad combat ineffective';
+  $('endSub').textContent = won ? `Kalden taken on turn ${turn}` : `Your squad could not continue the attack, turn ${turn}`;
+  $('endStats').innerHTML = [['Friendly KIA', kia], ['Friendly wounded', wia], ['Enemy KIA', ek], ['Enemy teams destroyed or withdrawn', `${enemies.filter(e => e.dead).length}/3`]].map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('');
+  $('end').hidden = false; ui(); return true;
+}

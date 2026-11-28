@@ -1,0 +1,71 @@
+/* VOICE: field-manual terse, calm under pressure
+   IDEA: a laminated tactical map on a platoon leader's tablet
+   PICTURE: the live map itself, full screen, fog over unknown ground, tracers in the fight
+   COLOUR and TYPE: sand map, woodland green, friendly blue, hostile red; Barlow Condensed HUD
+   LAYOUT: map fills the screen, slim status pills and a radio log on top, command tray at the bottom */
+:root{color-scheme:light dark;--hud:rgba(22,26,21,.9);--line:rgba(255,255,255,.12);--ink:#eef0e8;--mute:#aab2a2;--blue:#3d7be0;--red:#d8473a;--acc:#e8c547;--org:#f0923a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#1b1f1a;color:var(--ink);font:15px/1.4 Barlow,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#map{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.top{position:fixed;left:0;right:0;top:0;display:flex;gap:8px;align-items:center;padding:10px;pointer-events:none}
+.pill{pointer-events:auto;background:var(--hud);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font:600 16px/1.2 'Barlow Condensed',sans-serif;letter-spacing:.02em;white-space:nowrap}
+.pill b{color:var(--acc);font-weight:700}
+.grow{flex:1}
+.help-btn{width:40px;height:40px;padding:0;display:grid;place-items:center;font-size:20px;cursor:pointer;color:var(--ink)}
+#feed{position:fixed;left:10px;top:60px;display:grid;gap:4px;pointer-events:none;max-width:min(320px,calc(100% - 20px))}
+#feed div{background:var(--hud);border-left:3px solid var(--mute);border-radius:6px;padding:4px 10px;font:600 14px/1.3 'Barlow Condensed',sans-serif;letter-spacing:.02em;transition:opacity .4s}
+#feed .red{border-color:var(--red);color:#ffd9d4}#feed .org{border-color:var(--org)}#feed .blue{border-color:var(--blue)}#feed .acc{border-color:var(--acc)}
+#feed .old{opacity:0}
+.tray{position:fixed;left:8px;right:8px;bottom:8px;margin:0 auto;max-width:560px;background:var(--hud);border:1px solid var(--line);border-radius:16px;padding:10px;display:grid;gap:8px}
+.teams{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+button{font:inherit;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px;min-height:44px;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.team{text-align:left;padding:6px 10px;display:grid;gap:1px}
+.team .n{font:700 17px/1.1 'Barlow Condensed',sans-serif;letter-spacing:.03em;display:flex;justify-content:space-between;gap:6px}
+.team .s{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.team .s i{font-style:normal;font-weight:600}
+.st-steady{color:#9fd49a}.st-supp{color:var(--org)}.st-pin,.st-dead{color:#ff8a7e}.st-broken{color:#ff8a7e}
+.team.on{border-color:var(--acc);background:rgba(232,197,71,.14)}
+.row{display:flex;gap:8px}
+.seg{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:none;font:600 15px 'Barlow Condensed',sans-serif;letter-spacing:0;padding:0 1px}@media(max-width:420px){.seg button{font-size:14px}.clear{padding:0 9px}}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--acc);color:#1b1f1a}
+.seg button[data-p=suppress].on{background:var(--org)}
+.fire{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.fire button{display:grid;align-content:center;padding:2px 4px;font:600 15px/1.1 'Barlow Condensed',sans-serif;letter-spacing:0}
+.fire span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fire small{display:block;font:500 11px/1.1 Barlow,sans-serif;color:var(--mute);letter-spacing:.02em}
+.fire button.on{border-color:var(--acc);background:rgba(232,197,71,.16)}
+.fire button.warn{border-color:var(--org)}
+.ammo{display:block;height:4px;border-radius:2px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:2px}
+.ammo i{display:block;height:100%;background:var(--acc)}
+.ammo.low i{background:var(--red)}
+.bars{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:3px}
+.bars small{display:block;font:500 10px/1.1 Barlow,sans-serif;color:var(--mute)}
+.ammo.mor i{background:#7cc576}.ammo.mor.low i{background:var(--red)}
+.st-worried,.st-retreat{color:var(--acc)}
+.retreat{padding:0 16px;font:700 17px 'Barlow Condensed',sans-serif;letter-spacing:.04em;color:#ffd9d4;border-color:rgba(216,71,58,.7)}
+.retreat.on{background:var(--red);color:#fff}
+.clear{padding:0 12px;font:600 15px 'Barlow Condensed',sans-serif}
+.go{background:var(--blue);border-color:transparent;font:700 19px 'Barlow Condensed',sans-serif;letter-spacing:.06em}
+.hint{font-size:13px;color:var(--mute);text-align:center;margin:-2px 0 0}
+.toast{position:fixed;left:50%;top:62px;transform:translate(-50%,-8px);background:var(--hud);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font:600 16px 'Barlow Condensed',sans-serif;letter-spacing:.02em;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;max-width:calc(100% - 24px);text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.help,.end{position:fixed;inset:0;background:rgba(10,12,10,.6);display:grid;place-items:center;padding:16px}
+[hidden]{display:none!important}
+.card{background:#20251f;border:1px solid var(--line);border-radius:16px;padding:20px;max-width:440px;max-height:calc(100dvh - 32px);overflow:auto}
+.card h1{font:700 30px/1.05 'Barlow Condensed',sans-serif;margin:0 0 4px;letter-spacing:.02em}
+.card .sub{color:var(--acc);font:600 15px 'Barlow Condensed',sans-serif;letter-spacing:.04em;margin:0 0 12px}
+.card p,.card li{font-size:15px;color:#d7dccf}
+.card ol{padding-left:20px;margin:10px 0}
+.card li{margin:6px 0}
+.key{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:10px 0 14px}
+.key span{display:flex;align-items:center;gap:6px}
+.sw{width:14px;height:14px;border-radius:3px;display:inline-block}
+.card .row button{flex:1}
+.stats{display:grid;grid-template-columns:auto auto;gap:4px 16px;margin:12px 0 16px;font-size:15px}
+.stats span:nth-child(even){text-align:right;font-weight:600}
+@media (prefers-reduced-motion:reduce){.toast,#feed div{transition:none}}
