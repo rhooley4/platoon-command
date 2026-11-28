@@ -28,6 +28,7 @@ then watch both plans play out at once.
 | Build order | Infantry first (IBCT), then vehicles. Units are data (MTOE-style), not code. |
 | Command level | Smallest player-commanded element is the squad. Fire teams are not ordered separately; soldiers still fight, take cover and get hit individually. |
 | Orders | Orders are five presets (Advance, Sneak, Rush, Assault, Hold) set per route leg; rate of fire and smoke are automatic. Tapping a spotted enemy orders suppression. Individual settings stay available in an expert Details sheet. |
+| Auto smoke and frontal assaults | Intended: auto smoke lets squads charging a dug-in position close to its wall, where they are cut down (frontal rush loses ~21–26 of 27). Charging prepared positions should be suicidal; don't "fix" auto smoke to make rushes cheaper. (Owner decision, PR #14.) |
 | Architecture (target) | Authoritative server runs the deterministic simulation and sends each player only what their units see. |
 
 ## Current prototype (Phase 2, single player)
