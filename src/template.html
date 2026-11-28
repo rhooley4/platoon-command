@@ -20,6 +20,7 @@
   <button class="pill icon-btn help-btn" id="helpBtn" aria-label="How to play">?</button>
 </div>
 <div id="feed" aria-live="polite"></div>
+<button class="pill rp-btn" id="replayBtn" aria-label="Replay the last turn" hidden>Replay <b id="replayTurn">T1</b></button>
 <div class="toast" id="toast" role="status"></div>
 
 <div class="tray" id="tray">
@@ -33,6 +34,20 @@
   </div>
   <button class="sup" id="supBtn" aria-label="Support: mortars, resupply, drone, helicopter">Support<small id="cpTxt">CP 2</small></button>
   <button class="go" id="go">END TURN</button>
+</div>
+<div class="rp" id="replay" role="region" aria-label="Turn replay" hidden>
+  <div class="rp-log" id="rpLog" hidden>
+    <div class="rp-turns" id="rpTurns" role="group" aria-label="Turns to replay"></div>
+    <div class="rp-lines" id="rpLines"></div>
+  </div>
+  <div class="rp-scrub"><div class="rp-marks" id="rpMarks" aria-hidden="true"></div><input type="range" id="rpScrub" min="0" max="600" step="1" value="0" aria-label="Replay time"></div>
+  <div class="rp-row">
+    <button id="rpPlay">Pause</button>
+    <div class="seg rp-speed" id="rpSpeed" role="group" aria-label="Replay speed"><button data-x="1">1×</button><button data-x="2">2×</button><button data-x="4">4×</button></div>
+    <span class="rp-time" id="rpTime">T1 0:00</span>
+    <button id="rpLogBtn" aria-label="Radio log: tap a line to jump to it">Log</button>
+    <button id="rpExit">Exit</button>
+  </div>
 </div>
 <div class="sheet" id="supSheet" role="dialog" aria-label="Support" hidden>
   <div class="sh-head"><b id="supTitle">Support</b><button id="supDone">Done</button></div>
@@ -62,7 +77,7 @@
       <li><b>Sector of fire</b>: press and hold a route's end (or the squad) and drag to aim. <b>Line of sight</b>: press and hold empty ground.</li>
       <li><b>Cover is directional.</b> Walls and buildings protect only from fire on their far side, so flank. Shields rate cover against the nearest known enemy: <b style="color:#7cc576">green</b> heavy, <b style="color:#e8c547">yellow</b> light, <b style="color:#ff8a7e">red</b> none.</li>
       <li><b>Retreat</b> sprints back to the rally point (RP): can't fire, half as likely to be hit, arrives calm.</li>
-      <li><b>End turn.</b> 60 seconds play out. The bar under each marker is stress: green calm, yellow worried, orange suppressed, red pinned.</li>
+      <li><b>End turn.</b> 60 seconds play out. Afterwards <b>Replay</b> (top right) plays it back as your platoon saw it: pause, scrub, change speed, or tap a line in its Log to jump there. The bar under each marker is stress: green calm, yellow worried, orange suppressed, red pinned.</li>
     </ol>
     <p>Combat is lethal. Open ground gets people killed; woods, walls and lying still save them. Squads under heavy fire become <b>suppressed</b>, then <b>pinned</b> (they stop moving). Losses and pinning wear down morale until a squad <b>breaks</b> and falls back. You lose when every squad and the HQ are destroyed or broken.</p>
     <div class="key">

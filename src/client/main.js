@@ -10,6 +10,7 @@ import {
   newGame, on, hashState, toJSON, fromJSON, extractOrders, aiOrders, startTurn, tickTurn, resolveTurn, viewFor,
   step, spot, astar, los, coverFrom, sees, blocked, cell, beginExec, checkEnd, nextTurn, advance, wound, incoming,
   legOf, setOrder, setDetail, suppressEnemy, rateFor, autoSmoke, gunReady, gunArc, javelinCheck, buildings, buildingAt,
+  startTurnRecorded, resolveTurnRecorded, replayBytes, decodeReplay, sampleReplay,
   occupants, addPoint, doorOf, face, visPoly, cpIncome, objHolder, revealed, planSupport, cancelSupport, heBurst, usable, CALIBER
 } from '../sim/index.js';
 import { app, V, cam, T, E, $ } from './app.js';
@@ -17,17 +18,25 @@ import { resize, fit, clampCam, paintTerrain, paintFog, clearExplored, effect, d
 import { ui, toast, log, clearLog, resetTray, selectEl, showEnd } from './ui.js';
 import { teamAt, plan } from './input.js';
 import { initAudio, audioEvent, audioHooks } from './audio.js';
+import { RP, hooks as replayHooks, keepReplay, clearReplays, replays, playReplay, exitReplay, seekReplay, setPlaying, replayFrame, onReplayEvent } from './replay.js';
 
 const SIMX = 6; // game seconds per real second while a turn plays out
 
+// the client's event path: radio log, effects, end of game. Live sim events and replayed ones (replay.js) both go here.
+function shownEvent(ev) {
+  if (ev.type === 'radio') { if ((ev.to || app.side) === app.side) log(ev.text, ev.kind); }
+  else if (ev.type === 'end') { if (!ev.replay) showEnd(ev); }
+  else effect(ev);
+}
+// replay playback re-emits the recorded (side-filtered) events through the same path, so tracers, the radio log and
+// sound play during replays too
+replayHooks.emit = ev => { shownEvent(ev); audioEvent(ev); };
+replayHooks.ui = () => ui();
 // show a sim state: subscribe to its events (radio log, effects, end of game) and reset the view
 function show(S) {
+  clearReplays(); app.rec = null;
   app.S = S;
-  on(S, ev => {
-    if (ev.type === 'radio') { if (ev.to === app.side) log(ev.text, ev.kind); }
-    else if (ev.type === 'end') showEnd(ev);
-    else effect(ev);
-  });
+  on(S, shownEvent);
   on(S, audioEvent); // sound (client only)
   app.sel = null; app.tool = null; app.details = false; app.supTool = null; app.supLine = null; app.supOpen = false;
   app.tracers = []; app.blasts = []; app.trails = []; app.legIds = {}; app.acc = 0;
@@ -41,7 +50,7 @@ function endTurn() {
   const S = app.S; if (S.phase !== 'plan') return;
   app.tool = null; app.details = false;
   const orders = JSON.parse(JSON.stringify({ blue: extractOrders(S, 'blue'), red: aiOrders(S, 'red') }));
-  startTurn(S, orders); app.acc = 0; ui();
+  app.rec = startTurnRecorded(S, orders, [app.side]); app.acc = 0; ui(); // the turn, recorded for replay (record.js)
 }
 // after the client's hooks or the loop ended a turn: tidy the selection, repaint
 function turnDone() { if (app.sel && !usable(app.sel)) app.sel = null; app.fogDirty = true; ui(); }
@@ -53,11 +62,13 @@ function frame(ts) {
     app.acc += dt * SIMX;
     while (app.acc >= TICK - 1e-9) {
       app.acc -= TICK;
-      if (!tickTurn(S)) { app.acc = 0; turnDone(); if (S.phase === 'plan') toast(`Turn ${S.turn}. Plan your moves.`); break; }
+      const more = tickTurn(S); if (app.rec) app.rec.tick(S);
+      if (!more) { if (app.rec) { keepReplay(app.rec.finish(S)[app.side]); app.rec = null; } app.acc = 0; turnDone(); if (S.phase === 'plan') toast(`Turn ${S.turn}. Plan your moves.`); break; }
     }
     app.fogDirty = true;
     if ((uiTick += dt) > 0.25) { uiTick = 0; ui(); }
   }
+  if (RP.on) replayFrame(dt);
   if (app.fogDirty) paintFog();
   S.events.length = 0; // consumed by the listeners as they happened
   draw(); requestAnimationFrame(frame);
@@ -111,7 +122,12 @@ window.__pc = {
   // server-ready simulation (issue #9): the sim API itself, the live state, its hash, orders as data, per-side views
   api: sim, state: () => S(), hash: () => hashState(S()), toJSON: () => toJSON(S()), load: str => show(fromJSON(str)),
   newGame: seed => show(newGame({ seed })), extractOrders: side => extractOrders(S(), side || 'blue'),
-  resolveTurn: orders => { const r = resolveTurn(S(), orders || { blue: extractOrders(S(), 'blue'), red: aiOrders(S(), 'red') }); turnDone(); return r; },
+  resolveTurn: orders => { const r = resolveTurnRecorded(S(), orders || { blue: extractOrders(S(), 'blue'), red: aiOrders(S(), 'red') }, [app.side]); if (r.replay) keepReplay(r.replay[app.side]); turnDone(); return { events: r.events }; },
+  // turn replays (issue #8): the kept replays, playback (i: index in replays(), default the last), its state
+  replays: () => replays().map(r => ({ turn: r.turn, side: r.side, bytes: replayBytes(r), ticks: r.ticks })), replayData: i => replays()[i ?? replays().length - 1],
+  playReplay: (i, opts) => playReplay(replays()[i ?? replays().length - 1], opts), exitReplay, seekReplay: t => seekReplay(t), setPlaying,
+  replayState: () => ({ on: RP.on, t: RP.t, playing: RP.playing, speed: RP.speed, turn: RP.rp && RP.rp.turn, dur: RP.D && RP.D.dur, phase: app.S.phase }),
+  onReplayEvent, decodeReplay, sampleReplay,
   sideView: side => viewFor(S(), side || 'blue'),
   // sound (src/client/audio.js): subscribe to the shown game's events; audio state, play an event, tick, mute
   onEmit: f => on(S(), f), ...audioHooks

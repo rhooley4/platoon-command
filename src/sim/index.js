@@ -12,3 +12,4 @@ export * from './support.js';
 export * from './orders.js';
 export * from './turn.js';
 export * from './view.js';
+export * from './record.js';
